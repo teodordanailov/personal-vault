@@ -114,7 +114,12 @@ def test_css_contains_exact_obsidian_minimal_tokens_and_no_external_urls(client)
         assert resp.status_code == 200
         assert "text/css" in resp.headers["content-type"]
 
+    layout_css = (STATIC / "css" / "layout.css").read_text(encoding="utf-8")
+    assert "grid-template-rows: minmax(0, 1fr);" in layout_css
+
     editor_css = (STATIC / "css" / "editor.css").read_text(encoding="utf-8")
+    assert "grid-template-rows: minmax(0, 1fr);" in editor_css
+    assert "grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);" in editor_css
     for cls in (
         ".secret-card",
         ".secret-card.revealed",

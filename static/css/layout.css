@@ -311,6 +311,7 @@
 .workspace-shell {
   display: grid;
   grid-template-columns: var(--sidebar-width) var(--notelist-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
