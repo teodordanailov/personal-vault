@@ -11,6 +11,10 @@ def test_dockerfile_is_python_only_non_root_with_healthcheck():
     assert "node" not in df.lower()
     assert "npm" not in df.lower()
     assert "USER vault" in df
+    assert "ARG VAULT_UID=1000" in df
+    assert "ARG VAULT_GID=1000" in df
+    assert '--uid "${VAULT_UID}"' in df
+    assert '--gid "${VAULT_GID}"' in df
     assert "HEALTHCHECK" in df
     assert "/api/health" in df
     assert "urllib.request" in df
@@ -31,6 +35,8 @@ def test_compose_and_readme_document_data_volume_and_https():
     assert "snapshot" in readme
     assert ".vault.json" in readme
     assert "COOKIE_SECURE" in readme
+    assert "chown 1000:1000 data" in readme
+    assert "VAULT_UID" in readme
 
 
 def test_env_example_documents_all_config_vars():

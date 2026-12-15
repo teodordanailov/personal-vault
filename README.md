@@ -50,11 +50,19 @@ Open `http://localhost:8000` (or `http://127.0.0.1:8000`).
 
    Review `.env` (keep `COOKIE_SECURE=true` and `TRUST_PROXY=true` when serving behind Caddy or Nginx).
 
-2. Create the host data directory and start the container:
+2. Create the host data directory with matching UID/GID ownership (`1000:1000` by default) and start the container:
 
    ```bash
    mkdir -p data
+   sudo chown 1000:1000 data
    docker compose up -d --build
+   ```
+
+   If your Linux host user has a different UID/GID, pass matching `VAULT_UID` / `VAULT_GID` build arguments so the container `vault` user matches `./data`:
+
+   ```bash
+   docker compose build --build-arg VAULT_UID=$(id -u) --build-arg VAULT_GID=$(id -g)
+   docker compose up -d
    ```
 
 3. Verify the container healthcheck:
@@ -64,7 +72,7 @@ Open `http://localhost:8000` (or `http://127.0.0.1:8000`).
    curl -fsS http://127.0.0.1:8000/api/health
    ```
 
-The `docker-compose.yml` binds port `8000` exclusively to `127.0.0.1` so the vault is never exposed over plain HTTP on public interfaces, mounts `./data:/data`, runs as non-root user `vault`, and applies `read_only: true` with `no-new-privileges:true`.
+The `docker-compose.yml` binds port `8000` exclusively to `127.0.0.1` so the vault is never exposed over plain HTTP on public interfaces, mounts `./data:/data`, runs as non-root user `vault` (deterministic `1000:1000` by default via `VAULT_UID`/`VAULT_GID`), and applies `read_only: true` with `no-new-privileges:true`.
 
 ---
 

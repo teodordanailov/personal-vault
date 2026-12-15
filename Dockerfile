@@ -10,10 +10,13 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-RUN groupadd --system vault \
-    && useradd --system --gid vault --home-dir /data --no-create-home vault \
+ARG VAULT_UID=1000
+ARG VAULT_GID=1000
+
+RUN groupadd --gid "${VAULT_GID}" vault \
+    && useradd --no-log-init --uid "${VAULT_UID}" --gid "${VAULT_GID}" --home-dir /data --no-create-home vault \
     && mkdir -p /data \
-    && chown -R vault:vault /data
+    && chown -R "${VAULT_UID}:${VAULT_GID}" /data
 
 COPY app ./app
 COPY static ./static
