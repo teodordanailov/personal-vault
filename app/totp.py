@@ -49,7 +49,7 @@ def verify_totp_code(
 ) -> tuple[bool, int | None]:
     """Verify a 6-digit TOTP code across a +-1 step window and reject replayed steps."""
     normalized = _normalize_code(code)
-    if len(normalized) != 6 or not normalized.isdigit():
+    if len(normalized) != 6 or not normalized.isascii() or not normalized.isdigit():
         return False, None
 
     ts = time.time() if now is None else float(now)

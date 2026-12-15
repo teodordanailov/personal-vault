@@ -60,6 +60,15 @@ def test_ephemeral_and_session_tokens():
     assert hash_session_token(raw_session) == session_hash
 
 
+def test_non_ascii_totp_and_ephemeral_token_do_not_raise_typeerror():
+    secret = generate_totp_secret()
+    assert verify_totp_code(secret, "١٢٣٤٥٦", None) == (False, None)
+
+    token_secret = b"s" * 32
+    with pytest.raises(ValueError):
+        verify_ephemeral_token(token_secret, "setup-totp", "abc.ä")
+
+
 def test_totp_normalizes_spaces_and_blocks_replay():
     secret = generate_totp_secret()
     qr = build_totp_qr_svg_data_uri(secret)

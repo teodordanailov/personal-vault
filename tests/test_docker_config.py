@@ -37,6 +37,8 @@ def test_compose_and_readme_document_data_volume_and_https():
     assert "COOKIE_SECURE" in readme
     assert "chown 1000:1000 data" in readme
     assert "VAULT_UID" in readme
+    assert "X-Forwarded-For $remote_addr" in readme
+    assert "$proxy_add_x_forwarded_for" not in readme
 
 
 def test_env_example_documents_all_config_vars():

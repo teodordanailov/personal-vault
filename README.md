@@ -106,13 +106,13 @@ server {
         proxy_pass http://127.0.0.1:8000;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
 ```
 
-Ensure `TRUST_PROXY=true` is set in `.env` so the server honors `X-Forwarded-For` for rate limiting.
+Ensure `TRUST_PROXY=true` is set in `.env` so the server honors `X-Forwarded-For` for rate limiting. When `TRUST_PROXY=true`, edge proxies must overwrite untrusted client `X-Forwarded-For` headers with `$remote_addr` rather than appending to them, to prevent rate-limit spoofing.
 
 ---
 
@@ -122,7 +122,7 @@ Ensure `TRUST_PROXY=true` is set in `.env` so the server honors `X-Forwarded-For
 | --- | --- | --- |
 | `DATA_DIR` | `./data` (`/data` in Docker) | Directory storing `vault.db` and `.server-secret` |
 | `PORT` | `8000` | Listen port (host bind port in `docker-compose.yml`) |
-| `SERVER_SECRET` | Auto-generated in `$DATA_DIR/.server-secret` | Optional secret for HMAC rate-limit hashing (`0600` file if unset) |
+| `SERVER_SECRET` | Auto-generated in `$DATA_DIR/.server-secret` | Optional secret for Fernet encryption of the TOTP secret at rest and HMAC-SHA256 signing of ephemeral setup/recovery/rotation tokens (`0600` file if unset; losing or rotating it breaks TOTP decryption until `python -m app.cli reset-2fa` is run) |
 | `TRUST_PROXY` | `false` (`true` in Compose) | Honor `X-Forwarded-For` header for client IP resolution |
 | `COOKIE_SECURE` | `true` | Require HTTPS for the `vault_session` cookie |
 | `SESSION_TTL_HOURS` | `24` | Session cookie lifetime in hours |

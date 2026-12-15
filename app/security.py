@@ -82,6 +82,9 @@ def sign_ephemeral_token(
 
 def verify_ephemeral_token(secret: bytes, purpose: str, token: str) -> dict:
     """Verify signature, purpose, and expiration of an ephemeral token."""
+    if not isinstance(token, str) or not token.isascii():
+        raise ValueError("Invalid token format")
+
     parts = token.split(".")
     if len(parts) != 2 or not parts[0] or not parts[1]:
         raise ValueError("Invalid token format")

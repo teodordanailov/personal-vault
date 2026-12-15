@@ -24,6 +24,7 @@ const uiState = {
   newFolderName: "",
   renamingFolderId: null,
   renameDraft: "",
+  pendingFocus: false,
   busy: false,
 };
 
@@ -32,6 +33,7 @@ export function resetSidebarState() {
   uiState.newFolderName = "";
   uiState.renamingFolderId = null;
   uiState.renameDraft = "";
+  uiState.pendingFocus = false;
   uiState.busy = false;
 }
 
@@ -421,6 +423,7 @@ export function renderSidebar(container, actions = {}) {
         uiState.renamingFolderId = null;
         uiState.creatingFolder = !uiState.creatingFolder;
         uiState.newFolderName = "";
+        uiState.pendingFocus = uiState.creatingFolder;
         rerenderSelf();
       },
     },
@@ -485,6 +488,7 @@ export function renderSidebar(container, actions = {}) {
           uiState.creatingFolder = false;
           uiState.renamingFolderId = folder.id;
           uiState.renameDraft = folder.name;
+          uiState.pendingFocus = true;
           rerenderSelf();
         },
       },
@@ -691,7 +695,13 @@ export function renderSidebar(container, actions = {}) {
   );
 
   container.replaceChildren(header, scrollBody, footer);
-  if (focusTarget && typeof focusTarget.focus === "function") {
+  if (uiState.pendingFocus && focusTarget && typeof focusTarget.focus === "function") {
+    uiState.pendingFocus = false;
     focusTarget.focus();
+    if (typeof focusTarget.select === "function") {
+      focusTarget.select();
+    }
+  } else {
+    uiState.pendingFocus = false;
   }
 }
