@@ -36,7 +36,7 @@ router = APIRouter(prefix="/api", tags=["setup"])
 
 _SETUP_TOKEN_PURPOSE = "setup-totp"
 _SETUP_TOKEN_TTL_SECONDS = 900
-_TOTP_ISSUER = "ObsidianVault"
+_TOTP_ISSUER = "Personal vault"
 _TOTP_ACCOUNT = "Owner"
 
 

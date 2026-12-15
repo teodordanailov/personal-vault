@@ -61,7 +61,7 @@ def run_snapshot(settings: Settings, dest: Path) -> None:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m app.cli",
-        description="ObsidianVault host administration CLI",
+        description="Personal vault host administration CLI",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser(

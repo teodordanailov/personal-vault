@@ -36,7 +36,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     init_db(resolved_settings.db_path)
 
     app = FastAPI(
-        title="ObsidianVault",
+        title="Personal vault",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,

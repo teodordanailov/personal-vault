@@ -30,7 +30,7 @@ def generate_totp_secret() -> str:
 
 def build_totp_qr_svg_data_uri(
     secret: str,
-    issuer: str = "ObsidianVault",
+    issuer: str = "Personal vault",
     account: str = "Owner",
 ) -> str:
     """Render a local base64-encoded SVG data URI QR code for the given TOTP secret."""

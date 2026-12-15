@@ -1,7 +1,7 @@
 services:
   vault:
     build: .
-    container_name: obsidian-vault
+    container_name: personal-vault
     restart: unless-stopped
     ports:
       - "127.0.0.1:${PORT:-8000}:8000"

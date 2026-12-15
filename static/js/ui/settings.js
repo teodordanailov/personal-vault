@@ -882,7 +882,7 @@ export function openSettingsModal(actions = {}) {
                     : [],
                 };
                 downloadFile(
-                  `obsidian-vault-backup-${getDateStamp()}.vault.json`,
+                  `personal-vault-backup-${getDateStamp()}.vault.json`,
                   JSON.stringify(archive, null, 2),
                   "application/json;charset=utf-8",
                 );
@@ -1222,7 +1222,7 @@ export function openSettingsModal(actions = {}) {
             .map((note) => exportNoteMarkdown(note, { includeSecrets }))
             .join("\n---\n\n");
           downloadFile(
-            `obsidian-vault-export-${getDateStamp()}.md`,
+            `personal-vault-export-${getDateStamp()}.md`,
             combined || `# ${t("app.title")}\n`,
             "text/markdown;charset=utf-8",
           );

@@ -1,4 +1,4 @@
-# ObsidianVault
+# Personal vault
 
 A self-hosted, zero-knowledge encrypted notes and secrets vault built with **Python 3.12 + FastAPI + SQLite (WAL)** and native browser **Web Crypto API + ES Modules** — with **zero Node.js or npm** dependencies.
 

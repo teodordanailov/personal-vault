@@ -3,7 +3,7 @@
  */
 
 export default {
-  "app.title": "ObsidianVault",
+  "app.title": "Personal vault",
   "app.subtitle": "Zero-Knowledge Encrypted Notes & Secrets",
   "app.badge.aes": "AES-256",
   "app.badge.zk": "Zero-Knowledge",

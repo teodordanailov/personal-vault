@@ -47,7 +47,7 @@ router = APIRouter(prefix="/api/vault", tags=["vault"])
 
 _ROTATE_TOKEN_PURPOSE = "rotate-totp"
 _ROTATE_TOKEN_TTL_SECONDS = 900
-_TOTP_ISSUER = "ObsidianVault"
+_TOTP_ISSUER = "Personal vault"
 _TOTP_ACCOUNT = "Owner"
 
 
