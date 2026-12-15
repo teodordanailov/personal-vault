@@ -101,20 +101,23 @@ export function cleanupEditor({ clearClipboard = false } = {}) {
  * Flush any pending debounced autosave (waiting for in-flight saves if needed).
  */
 export async function flushPendingEditorSave() {
-  const pendingIds = Array.from(editorState.saveTimers.keys());
-  for (const noteId of pendingIds) {
-    const timerId = editorState.saveTimers.get(noteId);
-    if (timerId !== undefined) {
-      globalThis.clearTimeout(timerId);
-      editorState.saveTimers.delete(noteId);
+  while (editorState.saveTimers.size > 0 || editorState.inFlightSaves.size > 0) {
+    const pendingIds = Array.from(editorState.saveTimers.keys());
+    for (const noteId of pendingIds) {
+      const timerId = editorState.saveTimers.get(noteId);
+      if (timerId !== undefined) {
+        globalThis.clearTimeout(timerId);
+        editorState.saveTimers.delete(noteId);
+      }
     }
-  }
-  await Promise.all(
-    pendingIds.map((noteId) => persistNote(noteId, editorState.actions)),
-  );
-  const inFlight = Array.from(editorState.inFlightSaves.values());
-  if (inFlight.length > 0) {
-    await Promise.allSettled(inFlight);
+    const tasks = [
+      ...pendingIds.map((noteId) => persistNote(noteId, editorState.actions)),
+      ...Array.from(editorState.inFlightSaves.values()),
+    ];
+    if (tasks.length === 0) {
+      break;
+    }
+    await Promise.allSettled(tasks);
   }
 }
 
@@ -186,7 +189,7 @@ function buildNoteSnapshot(note) {
 
 async function persistNote(noteId, actions = editorState.actions) {
   if (!store.vaultKey) {
-    return;
+    return false;
   }
   const existingTimer = editorState.saveTimers.get(noteId);
   if (existingTimer !== undefined) {
@@ -196,93 +199,101 @@ async function persistNote(noteId, actions = editorState.actions) {
 
   const currentStatus = getNoteStatus(noteId);
   if (currentStatus.state === "conflict") {
-    return;
+    return false;
   }
 
   if (editorState.inFlightSaves.has(noteId)) {
     editorState.queuedResaves.add(noteId);
-    return;
+    return editorState.inFlightSaves.get(noteId);
   }
 
   const note = store.notes.get(noteId);
   if (!note) {
-    return;
+    return false;
   }
 
   const runSave = async () => {
-    setNoteStatus(noteId, { state: "saving" });
-
-    try {
-      const latestNote = store.notes.get(noteId);
-      if (!latestNote || !store.vaultKey) {
-        return false;
-      }
-
-      const snapshot = buildNoteSnapshot(latestNote);
-
-      const expectedRevision = latestNote.revision ?? 0;
-
-      const payload = await encryptItem(store.vaultKey, "note", noteId, snapshot);
-      if (!store.vaultKey) {
-        return false;
-      }
-      const res = await apiPutItem(noteId, {
-        kind: "note",
-        expectedRevision,
-        payload,
-      });
-
-      if (!store.vaultKey) {
-        return false;
-      }
-      const currentAfter = store.notes.get(noteId);
-      if (currentAfter) {
-        currentAfter.revision = res.revision;
-        currentAfter.updatedAt = res.updatedAt || currentAfter.updatedAt;
-        if (!currentAfter.createdAt && res.createdAt) {
-          currentAfter.createdAt = res.createdAt;
-        }
-      }
-
-      if (editorState.queuedResaves.has(noteId)) {
+    while (true) {
+      if (getNoteStatus(noteId).state === "conflict") {
         editorState.queuedResaves.delete(noteId);
-        return true;
+        return false;
       }
 
-      setNoteStatus(noteId, { state: "saved" });
-      actions?.onNoteSaved?.(currentAfter);
-      return false;
-    } catch (err) {
-      editorState.queuedResaves.delete(noteId);
-      if (err instanceof ApiError && err.status === 409) {
-        const serverRev = typeof err.currentRevision === "number" ? err.currentRevision : 0;
-        setNoteStatus(noteId, { state: "conflict", currentRevision: serverRev });
-        actions?.onToast?.(t("error.conflict"), "warning");
-      } else {
-        const message = formatApiError(err);
-        setNoteStatus(noteId, { state: "error", message });
-        actions?.onToast?.(message, "error");
+      setNoteStatus(noteId, { state: "saving" });
+
+      try {
+        const latestNote = store.notes.get(noteId);
+        if (!latestNote || !store.vaultKey) {
+          editorState.queuedResaves.delete(noteId);
+          return false;
+        }
+
+        const snapshot = buildNoteSnapshot(latestNote);
+        const expectedRevision = latestNote.revision ?? 0;
+
+        const payload = await encryptItem(store.vaultKey, "note", noteId, snapshot);
+        if (!store.vaultKey) {
+          editorState.queuedResaves.delete(noteId);
+          return false;
+        }
+        const res = await apiPutItem(noteId, {
+          kind: "note",
+          expectedRevision,
+          payload,
+        });
+
+        if (!store.vaultKey) {
+          editorState.queuedResaves.delete(noteId);
+          return false;
+        }
+        const currentAfter = store.notes.get(noteId);
+        if (currentAfter) {
+          currentAfter.revision = res.revision;
+          currentAfter.updatedAt = res.updatedAt || currentAfter.updatedAt;
+          if (!currentAfter.createdAt && res.createdAt) {
+            currentAfter.createdAt = res.createdAt;
+          }
+        }
+
+        if (editorState.queuedResaves.has(noteId)) {
+          editorState.queuedResaves.delete(noteId);
+          continue;
+        }
+
+        setNoteStatus(noteId, { state: "saved" });
+        actions?.onNoteSaved?.(currentAfter);
+        return true;
+      } catch (err) {
+        editorState.queuedResaves.delete(noteId);
+        if (err instanceof ApiError && err.status === 409) {
+          const serverRev = typeof err.currentRevision === "number" ? err.currentRevision : 0;
+          setNoteStatus(noteId, { state: "conflict", currentRevision: serverRev });
+          actions?.onToast?.(t("error.conflict"), "warning");
+        } else {
+          const message = formatApiError(err);
+          setNoteStatus(noteId, { state: "error", message });
+          actions?.onToast?.(message, "error");
+        }
+        return false;
       }
-      return false;
     }
   };
 
   const currentPromise = runSave();
   editorState.inFlightSaves.set(noteId, currentPromise);
-  let shouldResave = false;
   try {
-    shouldResave = await currentPromise;
+    return await currentPromise;
   } finally {
     if (editorState.inFlightSaves.get(noteId) === currentPromise) {
       editorState.inFlightSaves.delete(noteId);
     }
   }
-  if (shouldResave && store.vaultKey && getNoteStatus(noteId).state !== "conflict") {
-    await persistNote(noteId, actions);
-  }
 }
 
 function scheduleSave(noteId, actions) {
+  if (getNoteStatus(noteId).state === "conflict") {
+    return;
+  }
   const existingTimer = editorState.saveTimers.get(noteId);
   if (existingTimer !== undefined) {
     globalThis.clearTimeout(existingTimer);
@@ -292,6 +303,31 @@ function scheduleSave(noteId, actions) {
     persistNote(noteId, actions);
   }, AUTOSAVE_DEBOUNCE_MS);
   editorState.saveTimers.set(noteId, timerId);
+}
+
+function markNoteEdited(noteId, actions, { immediateSave = false } = {}) {
+  const note = store.notes.get(noteId);
+  if (!note) return;
+  if (getNoteStatus(noteId).state === "conflict") {
+    actions?.onNoteDraftUpdated?.(note);
+    return;
+  }
+  setNoteStatus(noteId, { state: "unsaved" });
+  actions?.onNoteDraftUpdated?.(note);
+  if (immediateSave) {
+    return persistNote(noteId, actions);
+  }
+  scheduleSave(noteId, actions);
+}
+
+function syncPinButton(pinBtn, pinned) {
+  if (!pinBtn) return;
+  const isPinned = Boolean(pinned);
+  const pinLabel = isPinned ? t("editor.unpin") : t("editor.pin");
+  pinBtn.classList.toggle("active", isPinned);
+  pinBtn.setAttribute("aria-pressed", isPinned ? "true" : "false");
+  pinBtn.setAttribute("aria-label", pinLabel);
+  pinBtn.setAttribute("title", pinLabel);
 }
 
 async function overwriteServerConflict(noteId, actions) {
@@ -396,14 +432,31 @@ function updateConflictBanner(noteId) {
         type: "button",
         class: "btn btn-secondary btn-sm",
         onClick: async () => {
+          if (getNoteStatus(note.id).state === "conflict") {
+            editorState.actions?.onToast?.(t("error.conflict"), "warning");
+            return;
+          }
+          const prevTrashed = note.trashed;
+          const prevTrashedAt = note.trashedAt;
+          const prevUpdatedAt = note.updatedAt;
+          const prevActiveView = store.activeView;
           note.trashed = false;
           note.trashedAt = null;
           note.updatedAt = new Date().toISOString();
           if (store.activeView === "trash") {
             store.activeView = "all";
           }
-          await persistNote(note.id, editorState.actions);
+          const saved = await persistNote(note.id, editorState.actions);
+          if (!saved) {
+            note.trashed = prevTrashed;
+            note.trashedAt = prevTrashedAt;
+            note.updatedAt = prevUpdatedAt;
+            store.activeView = prevActiveView;
+            updateConflictBanner(note.id);
+            return;
+          }
           editorState.mountedNoteId = null;
+          editorState.mountedNoteRef = null;
           store.notify();
         },
       },
@@ -895,9 +948,7 @@ function renderPreviewContent(previewContent, note, textarea, actions) {
         textarea.value = nextMd;
       }
       renderPreviewContent(previewContent, note, textarea, actions);
-      setNoteStatus(note.id, { state: "unsaved" });
-      actions?.onNoteDraftUpdated?.(note);
-      persistNote(note.id, actions);
+      markNoteEdited(note.id, actions, { immediateSave: true });
     },
     onCopySecret: ({ value, clearAfterMs }) => {
       if (typeof globalThis.navigator?.clipboard?.writeText !== "function") {
@@ -958,9 +1009,7 @@ function renderPreviewContent(previewContent, note, textarea, actions) {
             textarea.value = nextMd;
           }
           renderPreviewContent(previewContent, note, textarea, actions);
-          setNoteStatus(note.id, { state: "unsaved" });
-          actions?.onNoteDraftUpdated?.(note);
-          persistNote(note.id, actions);
+          markNoteEdited(note.id, actions, { immediateSave: true });
         },
       });
     },
@@ -1009,9 +1058,7 @@ function renderTagsRow(tagsRow, note, actions) {
                 note.tags = tags.filter((existing) => existing !== tag);
                 note.updatedAt = new Date().toISOString();
                 renderTagsRow(tagsRow, note, actions);
-                setNoteStatus(note.id, { state: "unsaved" });
-                actions?.onNoteDraftUpdated?.(note);
-                persistNote(note.id, actions);
+                markNoteEdited(note.id, actions, { immediateSave: true });
               },
             },
             createIcon("x", "icon-xs"),
@@ -1036,9 +1083,7 @@ function renderTagsRow(tagsRow, note, actions) {
       note.tags = [...current, cleaned];
       note.updatedAt = new Date().toISOString();
       renderTagsRow(tagsRow, note, actions);
-      setNoteStatus(note.id, { state: "unsaved" });
-      actions?.onNoteDraftUpdated?.(note);
-      persistNote(note.id, actions);
+      markNoteEdited(note.id, actions, { immediateSave: true });
     };
     addInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === ",") {
@@ -1159,11 +1204,7 @@ export function renderEditor(container, actions = {}) {
     updateConflictBanner(note.id);
     populateFolderOptions(refs.folderSelect, note);
     renderTagsRow(refs.tagsRow, note, actions);
-    refs.pinBtn.classList.toggle("active", Boolean(note.pinned));
-    refs.pinBtn.setAttribute("aria-pressed", note.pinned ? "true" : "false");
-    const pinLabel = note.pinned ? t("editor.unpin") : t("editor.pin");
-    refs.pinBtn.setAttribute("aria-label", pinLabel);
-    refs.pinBtn.setAttribute("title", pinLabel);
+    syncPinButton(refs.pinBtn, note.pinned);
 
     if (editorState.mountedMode !== mode) {
       editorState.mountedMode = mode;
@@ -1224,27 +1265,23 @@ export function renderEditor(container, actions = {}) {
     modeSegmented.appendChild(btn);
   }
 
-  const pinLabel = note.pinned ? t("editor.unpin") : t("editor.pin");
   const pinBtn = el(
     "button",
     {
       type: "button",
-      class: note.pinned ? "icon-btn active" : "icon-btn",
-      title: pinLabel,
-      "aria-label": pinLabel,
-      "aria-pressed": note.pinned ? "true" : "false",
+      class: "icon-btn",
       disabled: Boolean(note.trashed),
       onClick: () => {
         if (note.trashed) return;
         note.pinned = !note.pinned;
         note.updatedAt = new Date().toISOString();
-        setNoteStatus(note.id, { state: "unsaved" });
-        actions?.onNoteDraftUpdated?.(note);
-        persistNote(note.id, actions);
+        syncPinButton(pinBtn, note.pinned);
+        markNoteEdited(note.id, actions, { immediateSave: true });
       },
     },
     createIcon("pin", "icon-sm"),
   );
+  syncPinButton(pinBtn, note.pinned);
 
   const trashBtn = !note.trashed
     ? el(
@@ -1255,10 +1292,24 @@ export function renderEditor(container, actions = {}) {
           title: t("editor.moveToTrash"),
           "aria-label": t("editor.moveToTrash"),
           onClick: async () => {
+            if (getNoteStatus(note.id).state === "conflict") {
+              actions?.onToast?.(t("error.conflict"), "warning");
+              return;
+            }
+            const prevTrashed = note.trashed;
+            const prevTrashedAt = note.trashedAt;
+            const prevUpdatedAt = note.updatedAt;
             note.trashed = true;
             note.trashedAt = new Date().toISOString();
             note.updatedAt = note.trashedAt;
-            await persistNote(note.id, actions);
+            const saved = await persistNote(note.id, actions);
+            if (!saved) {
+              note.trashed = prevTrashed;
+              note.trashedAt = prevTrashedAt;
+              note.updatedAt = prevUpdatedAt;
+              updateConflictBanner(note.id);
+              return;
+            }
             const remaining = store.getFilteredNotes();
             store.activeNoteId = remaining.length > 0 ? remaining[0].id : null;
             if (!store.activeNoteId) {
@@ -1288,9 +1339,7 @@ export function renderEditor(container, actions = {}) {
     onChange: () => {
       note.folderId = folderSelect.value || null;
       note.updatedAt = new Date().toISOString();
-      setNoteStatus(note.id, { state: "unsaved" });
-      actions?.onNoteDraftUpdated?.(note);
-      persistNote(note.id, actions);
+      markNoteEdited(note.id, actions, { immediateSave: true });
     },
   });
   populateFolderOptions(folderSelect, note);
@@ -1328,22 +1377,14 @@ export function renderEditor(container, actions = {}) {
     if (activeMode === "split" || activeMode === "preview") {
       renderPreviewContent(previewContent, note, textarea, actions);
     }
-    setNoteStatus(note.id, { state: "unsaved" });
-    actions?.onNoteDraftUpdated?.(note);
-    if (immediateSave) {
-      persistNote(note.id, actions);
-    } else {
-      scheduleSave(note.id, actions);
-    }
+    markNoteEdited(note.id, actions, { immediateSave });
   };
 
   titleInput.addEventListener("input", () => {
     if (note.trashed) return;
     note.title = titleInput.value;
     note.updatedAt = new Date().toISOString();
-    setNoteStatus(note.id, { state: "unsaved" });
-    actions?.onNoteDraftUpdated?.(note);
-    scheduleSave(note.id, actions);
+    markNoteEdited(note.id, actions);
   });
 
   textarea.addEventListener("input", () => {
