@@ -11,20 +11,33 @@
 import {
   ApiError,
   apiLogout,
+  apiPutItem,
   apiStatus,
   apiVaultBundle,
 } from "./api.js";
-import { decryptItem } from "./crypto.js";
+import { decryptItem, encryptItem, generateUuid } from "./crypto.js";
 import { getLang, initI18n, setLang, subscribeI18n, t } from "./i18n/index.js";
 import { clearPendingClipboardTimer } from "./markdown.js";
 import { store } from "./store.js";
 import { renderAuthScreen } from "./ui/auth.js";
+import {
+  cleanupEditor,
+  flushPendingEditorSave,
+  focusEditorTitle,
+  renderEditor,
+} from "./ui/editor.js";
 import { createIcon } from "./ui/icons.js";
+import { renderNoteList } from "./ui/notelist.js";
+import { openCommandPalette } from "./ui/palette.js";
+import { openSettingsModal } from "./ui/settings.js";
+import { closeActiveModal, el, formatApiError } from "./ui/shared.js";
+import { renderSidebar, resetSidebarState } from "./ui/sidebar.js";
 
 const THEME_STORAGE_KEY = "vault_theme";
 const AUTOLOCK_STORAGE_KEY = "vault_autolock_min";
 const VALID_THEMES = new Set(["system", "dark", "light"]);
 const THEME_CYCLE = ["system", "dark", "light"];
+const EDITOR_MODES = ["edit", "split", "preview"];
 const VALID_AUTOLOCK_MINUTES = new Set([5, 15, 30, 0]);
 const DEFAULT_AUTOLOCK_MINUTES = 15;
 const TOAST_DURATION_MS = 4200;
@@ -38,42 +51,15 @@ let autoLockTimerId = null;
 let lastActivityAt = Date.now();
 let lastTimerScheduleAt = 0;
 let workspaceI18nUnsub = null;
+let workspaceStoreUnsub = null;
 let initialized = false;
 let lockInFlight = false;
-
-function el(tag, attrs = null, ...children) {
-  const doc = globalThis.document;
-  const node = doc.createElement(tag);
-  if (attrs && typeof attrs === "object") {
-    for (const [key, value] of Object.entries(attrs)) {
-      if (value === undefined || value === null || value === false) {
-        continue;
-      }
-      if (key === "class" || key === "className") {
-        node.className = String(value);
-      } else if (key === "text") {
-        node.textContent = String(value);
-      } else if (key === "disabled") {
-        node.disabled = Boolean(value);
-      } else if (key === "onClick" && typeof value === "function") {
-        node.addEventListener("click", value);
-      } else {
-        node.setAttribute(key, value === true ? "" : String(value));
-      }
-    }
-  }
-  for (const child of children.flat()) {
-    if (child === undefined || child === null || child === false) {
-      continue;
-    }
-    if (typeof child === "string" || typeof child === "number") {
-      node.appendChild(doc.createTextNode(String(child)));
-    } else {
-      node.appendChild(child);
-    }
-  }
-  return node;
-}
+let sidebarCollapsed = false;
+let mobileDrawerOpen = false;
+let mobileEditorOpen = false;
+let editorMode = "split";
+let creatingNote = false;
+let activeWorkspaceActions = null;
 
 function getEl(id) {
   return globalThis.document?.getElementById?.(id) || null;
@@ -274,25 +260,45 @@ function resetAutoLockTimer(force = false) {
   scheduleAutoLockCheck(minutes * 60_000);
 }
 
-function clearWorkspaceDom() {
+function syncWorkspaceShellClasses() {
+  const workspaceView = getEl("workspace-view");
+  const sidebarPane = getEl("sidebar-pane");
+  const backdrop = getEl("sidebar-backdrop");
+  if (workspaceView) {
+    workspaceView.classList.toggle("sidebar-collapsed", Boolean(sidebarCollapsed));
+    workspaceView.classList.toggle("mobile-editor-open", Boolean(mobileEditorOpen));
+  }
+  if (sidebarPane) {
+    sidebarPane.classList.toggle("open", Boolean(mobileDrawerOpen));
+  }
+  if (backdrop) {
+    backdrop.classList.toggle("hidden", !mobileDrawerOpen);
+    backdrop.classList.toggle("open", Boolean(mobileDrawerOpen));
+    backdrop.setAttribute("aria-hidden", mobileDrawerOpen ? "false" : "true");
+  }
+}
+
+function clearWorkspaceDom({ clearClipboard = false } = {}) {
   workspaceI18nUnsub?.();
   workspaceI18nUnsub = null;
+  workspaceStoreUnsub?.();
+  workspaceStoreUnsub = null;
+  activeWorkspaceActions = null;
+
+  closeActiveModal();
+  cleanupEditor({ clearClipboard });
+  resetSidebarState();
+
+  sidebarCollapsed = false;
+  mobileDrawerOpen = false;
+  mobileEditorOpen = false;
+  syncWorkspaceShellClasses();
 
   for (const id of ["sidebar-pane", "notelist-pane", "editor-pane", "modal-root"]) {
     const node = getEl(id);
     if (node) {
       node.replaceChildren();
     }
-  }
-  const modalRoot = getEl("modal-root");
-  if (modalRoot) {
-    modalRoot.classList.add("hidden");
-    modalRoot.setAttribute("aria-hidden", "true");
-  }
-  const backdrop = getEl("sidebar-backdrop");
-  if (backdrop) {
-    backdrop.classList.add("hidden");
-    backdrop.classList.remove("open");
   }
 }
 
@@ -467,7 +473,7 @@ async function handleUnlocked(ctx = {}) {
 }
 
 /**
- * Mount the unlocked vault workspace (placeholder shell wired in Task 8; full 3-pane workspace in Task 9).
+ * Mount the full 3-pane Obsidian Minimal vault workspace.
  */
 export function mountWorkspace() {
   const sidebarPane = getEl("sidebar-pane");
@@ -477,159 +483,215 @@ export function mountWorkspace() {
     return;
   }
 
-  const renderPlaceholder = () => {
-    const noteCount = store.notes.size;
-    const folderCount = store.folders.size;
-    const theme = getTheme();
-    const lang = getLang();
+  currentView = "workspace";
+  currentAuthMode = null;
 
-    const sidebarHeader = el(
-      "div",
-      { class: "sidebar-header" },
-      el(
-        "div",
-        { class: "brand-row" },
-        el("span", { class: "brand-mark" }, createIcon("lock", "icon-sm")),
-        el("span", { class: "brand-name", text: t("app.title") }),
-      ),
-      el("span", { class: "badge badge-aes", text: t("app.badge.aes") }),
-    );
-
-    const sidebarBody = el(
-      "div",
-      { class: "sidebar-scroll" },
-      el(
-        "div",
-        { class: "sidebar-section" },
-        el("div", { class: "sidebar-section-header" }, el("span", { class: "sidebar-section-title", text: t("sidebar.views") })),
-        el(
-          "div",
-          { class: "nav-item active" },
-          el("span", { class: "nav-item-main" }, createIcon("file-text", "icon-sm"), el("span", { class: "nav-item-label", text: t("sidebar.allNotes") })),
-          el("span", { class: "nav-item-count", text: String(noteCount) }),
-        ),
-        el(
-          "div",
-          { class: "nav-item" },
-          el("span", { class: "nav-item-main" }, createIcon("folder", "icon-sm"), el("span", { class: "nav-item-label", text: t("sidebar.folders") })),
-          el("span", { class: "nav-item-count", text: String(folderCount) }),
-        ),
-      ),
-    );
-
-    const langBtn = el(
-      "button",
-      {
-        type: "button",
-        class: "btn btn-secondary btn-sm",
-        onClick: () => toggleLang(),
-      },
-      createIcon("globe", "icon-xs"),
-      el("span", { text: lang === "bg" ? t("lang.shortBg") : t("lang.shortEn") }),
-    );
-    const themeBtn = el(
-      "button",
-      {
-        type: "button",
-        class: "btn btn-secondary btn-sm",
-        onClick: () => {
-          cycleTheme();
-          renderPlaceholder();
-        },
-      },
-      createIcon(theme === "light" ? "sun" : theme === "dark" ? "moon" : "monitor", "icon-xs"),
-      el("span", { text: t(`theme.${theme}`) }),
-    );
-    const lockBtn = el(
-      "button",
-      {
-        type: "button",
-        class: "btn btn-primary btn-sm",
-        onClick: () => lockVault("manual"),
-      },
-      createIcon("lock", "icon-xs"),
-      el("span", { text: t("sidebar.lock") }),
-    );
-    const logoutBtn = el(
-      "button",
-      {
-        type: "button",
-        class: "btn btn-ghost btn-sm",
-        onClick: () => logoutVault(),
-      },
-      createIcon("logout", "icon-xs"),
-      el("span", { text: t("sidebar.logout") }),
-    );
-
-    const sidebarFooter = el(
-      "div",
-      { class: "sidebar-footer" },
-      el("div", { class: "sidebar-footer-actions" }, langBtn, themeBtn),
-      el("div", { class: "sidebar-footer-actions" }, lockBtn, logoutBtn),
-    );
-
-    sidebarPane.replaceChildren(sidebarHeader, sidebarBody, sidebarFooter);
-
-    const mobileLockBtn = el(
-      "button",
-      {
-        type: "button",
-        class: "btn btn-secondary btn-sm",
-        onClick: () => lockVault("manual"),
-      },
-      createIcon("lock", "icon-xs"),
-      el("span", { text: t("sidebar.lock") }),
-    );
-    notelistPane.replaceChildren(
-      el(
-        "div",
-        { class: "notelist-header" },
-        el(
-          "div",
-          { class: "notelist-title-row" },
-          el("h2", { class: "notelist-view-title", text: t("sidebar.allNotes") }),
-          mobileLockBtn,
-        ),
-      ),
-      el(
-        "div",
-        { class: "notelist-empty" },
-        createIcon("shield", "icon-lg"),
-        el("span", { text: t("app.subtitle") }),
-      ),
-    );
-
-    const editorLockBtn = el(
-      "button",
-      {
-        type: "button",
-        class: "btn btn-secondary",
-        onClick: () => lockVault("manual"),
-      },
-      createIcon("lock", "icon-sm"),
-      el("span", { text: t("sidebar.lock") }),
-      el("span", { class: "kbd", text: "⌘⇧L" }),
-    );
-    editorPane.replaceChildren(
-      el(
-        "div",
-        { class: "editor-empty" },
-        el("span", { class: "brand-mark brand-mark-lg" }, createIcon("unlock", "icon-md")),
-        el("h2", { class: "editor-empty-title", text: t("app.title") }),
-        el("p", { class: "editor-empty-subtitle", text: t("editor.emptySubtitle") }),
-        el("span", { class: "badge badge-aes", text: t("app.badge.zk") }),
-        editorLockBtn,
-      ),
-    );
+  const ensureValidActiveNote = () => {
+    const filtered = store.getFilteredNotes();
+    if (!filtered.some((note) => note.id === store.activeNoteId)) {
+      store.activeNoteId = filtered.length > 0 ? filtered[0].id : null;
+    }
   };
+
+  const renderNavigationPanes = () => {
+    if (currentView !== "workspace" || !store.vaultKey) {
+      return;
+    }
+    renderSidebar(sidebarPane, actions);
+    renderNoteList(notelistPane, actions);
+  };
+
+  const renderAllPanes = () => {
+    if (currentView !== "workspace" || !store.vaultKey) {
+      return;
+    }
+    syncWorkspaceShellClasses();
+    renderSidebar(sidebarPane, actions);
+    renderNoteList(notelistPane, actions);
+    renderEditor(editorPane, actions);
+  };
+
+  const actions = {
+    getTheme,
+    setTheme: (nextTheme) => {
+      const resolved = setTheme(nextTheme);
+      renderNavigationPanes();
+      return resolved;
+    },
+    onThemeToggle: () => {
+      const next = cycleTheme();
+      renderNavigationPanes();
+      return next;
+    },
+    getLang,
+    setLang: (nextLang) => setLang(nextLang),
+    onLangToggle: () => toggleLang(),
+    getAutoLockMinutes,
+    setAutoLockMinutes,
+    onToast: (msg, variant) => showToast(msg, variant),
+    onLock: () => lockVault("manual"),
+    onLogout: () => logoutVault(),
+    onReloadVault: async () => {
+      if (!store.vaultKey) return;
+      cleanupEditor({ clearClipboard: false });
+      await loadAndDecryptVault(store.vaultKey);
+    },
+    onFlushPendingSave: () => flushPendingEditorSave(),
+    isSidebarCollapsed: () => sidebarCollapsed,
+    onToggleSidebarCollapse: () => {
+      sidebarCollapsed = !sidebarCollapsed;
+      syncWorkspaceShellClasses();
+      renderNavigationPanes();
+    },
+    onToggleMobileMenu: () => {
+      mobileDrawerOpen = !mobileDrawerOpen;
+      syncWorkspaceShellClasses();
+    },
+    onCloseMobileDrawer: () => {
+      mobileDrawerOpen = false;
+      syncWorkspaceShellClasses();
+    },
+    onMobileBack: () => {
+      mobileEditorOpen = false;
+      syncWorkspaceShellClasses();
+    },
+    getEditorMode: () => editorMode,
+    onSetEditorMode: (nextMode) => {
+      if (!EDITOR_MODES.includes(nextMode)) return;
+      editorMode = nextMode;
+      renderEditor(editorPane, actions);
+    },
+    onCycleEditorMode: () => {
+      const idx = EDITOR_MODES.indexOf(editorMode);
+      editorMode = EDITOR_MODES[(idx + 1) % EDITOR_MODES.length];
+      renderEditor(editorPane, actions);
+    },
+    onSelectView: async (view) => {
+      await flushPendingEditorSave();
+      store.activeView = view;
+      store.activeFolderId = null;
+      store.activeTag = null;
+      ensureValidActiveNote();
+      mobileDrawerOpen = false;
+      mobileEditorOpen = false;
+      syncWorkspaceShellClasses();
+      store.notify();
+    },
+    onSelectFolder: async (folderId) => {
+      await flushPendingEditorSave();
+      store.activeView = "all";
+      store.activeFolderId = folderId;
+      store.activeTag = null;
+      ensureValidActiveNote();
+      mobileDrawerOpen = false;
+      mobileEditorOpen = false;
+      syncWorkspaceShellClasses();
+      store.notify();
+    },
+    onSelectTag: async (tag) => {
+      await flushPendingEditorSave();
+      store.activeView = "all";
+      store.activeFolderId = null;
+      store.activeTag = tag;
+      ensureValidActiveNote();
+      mobileDrawerOpen = false;
+      mobileEditorOpen = false;
+      syncWorkspaceShellClasses();
+      store.notify();
+    },
+    onSelectNote: (noteId) => {
+      mobileDrawerOpen = false;
+      mobileEditorOpen = true;
+      syncWorkspaceShellClasses();
+      store.setActiveNote(noteId);
+    },
+    onCreateNote: async () => {
+      if (creatingNote || !store.vaultKey) return;
+      creatingNote = true;
+      try {
+        await flushPendingEditorSave();
+        const id = generateUuid();
+        const nowIso = new Date().toISOString();
+        const folderId =
+          store.activeFolderId && store.activeFolderId !== "__unfiled__"
+            ? store.activeFolderId
+            : null;
+        const tags = store.activeTag ? [store.activeTag] : [];
+        const pinned = store.activeView === "pinned";
+
+        if (store.activeView === "trash" || store.activeView === "secrets") {
+          store.activeView = "all";
+          store.activeFolderId = null;
+          store.activeTag = null;
+        }
+
+        const data = {
+          schemaVersion: 1,
+          title: "",
+          folderId,
+          tags,
+          pinned,
+          trashed: false,
+          trashedAt: null,
+          markdown: "",
+        };
+        const payload = await encryptItem(store.vaultKey, "note", id, data);
+        const res = await apiPutItem(id, {
+          kind: "note",
+          expectedRevision: 0,
+          payload,
+        });
+        store.notes.set(id, {
+          id,
+          revision: res.revision,
+          createdAt: res.createdAt || nowIso,
+          updatedAt: res.updatedAt || nowIso,
+          ...data,
+        });
+        store.activeNoteId = id;
+        mobileDrawerOpen = false;
+        mobileEditorOpen = true;
+        if (editorMode === "preview") {
+          editorMode = "edit";
+        }
+        syncWorkspaceShellClasses();
+        store.notify();
+        focusEditorTitle();
+      } catch (err) {
+        showToast(formatApiError(err), "error");
+      } finally {
+        creatingNote = false;
+      }
+    },
+    onNoteDraftUpdated: () => {
+      renderNavigationPanes();
+    },
+    onNoteSaved: () => {
+      renderNavigationPanes();
+    },
+    onOpenPalette: () => {
+      openCommandPalette(actions);
+    },
+    onOpenSettings: () => {
+      mobileDrawerOpen = false;
+      syncWorkspaceShellClasses();
+      openSettingsModal(actions);
+    },
+  };
+
+  activeWorkspaceActions = actions;
+
+  workspaceStoreUnsub?.();
+  workspaceStoreUnsub = store.subscribe(() => {
+    renderAllPanes();
+  });
 
   workspaceI18nUnsub?.();
   workspaceI18nUnsub = subscribeI18n(() => {
-    if (currentView === "workspace") {
-      renderPlaceholder();
-    }
+    renderAllPanes();
   });
-  renderPlaceholder();
+
+  renderAllPanes();
 }
 
 /**
@@ -643,9 +705,9 @@ export async function lockVault(reason = "manual") {
   }
   lockInFlight = true;
   try {
-    clearPendingClipboardTimer();
+    clearPendingClipboardTimer({ clearClipboard: true });
+    clearWorkspaceDom({ clearClipboard: true });
     store.wipeSecrets();
-    clearWorkspaceDom();
     stopAutoLockTimer();
 
     let nextMode = "unlock";
@@ -680,9 +742,9 @@ export async function lockVault(reason = "manual") {
  * Clear RAM secrets, destroy the server session cookie, and navigate to Login.
  */
 export async function logoutVault() {
-  clearPendingClipboardTimer();
+  clearPendingClipboardTimer({ clearClipboard: true });
+  clearWorkspaceDom({ clearClipboard: true });
   store.wipeSecrets();
-  clearWorkspaceDom();
   stopAutoLockTimer();
 
   try {
@@ -771,17 +833,35 @@ function bindGlobalListeners() {
     }
   });
 
+  const backdrop = getEl("sidebar-backdrop");
+  backdrop?.addEventListener("click", () => {
+    mobileDrawerOpen = false;
+    syncWorkspaceShellClasses();
+  });
+
   doc.addEventListener("keydown", (e) => {
-    if (
-      (e.metaKey || e.ctrlKey) &&
-      e.shiftKey &&
-      !e.altKey &&
-      (e.key === "l" || e.key === "L")
-    ) {
-      if (store.vaultKey) {
-        e.preventDefault();
-        lockVault("manual");
-      }
+    const mod = e.metaKey || e.ctrlKey;
+    if (!mod || e.altKey || !store.vaultKey) {
+      return;
+    }
+
+    const lower = typeof e.key === "string" ? e.key.toLowerCase() : "";
+    if (e.shiftKey && lower === "l") {
+      e.preventDefault();
+      lockVault("manual");
+      return;
+    }
+
+    if (currentView !== "workspace" || e.shiftKey) {
+      return;
+    }
+
+    if (lower === "k") {
+      e.preventDefault();
+      activeWorkspaceActions?.onOpenPalette?.();
+    } else if (lower === "e") {
+      e.preventDefault();
+      activeWorkspaceActions?.onCycleEditorMode?.();
     }
   });
 
