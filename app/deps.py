@@ -90,6 +90,27 @@ def set_session_cookie(response: Response, raw_token: str, settings: Settings) -
     )
 
 
+def clear_session_cookie(response: Response, settings: Settings) -> None:
+    """Expire the vault_session cookie on the response."""
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        samesite="strict",
+        secure=settings.cookie_secure,
+    )
+
+
+def delete_session_by_cookie(request: Request, db: sqlite3.Connection) -> None:
+    """Delete the session row matching the incoming vault_session cookie, if any."""
+    raw_token = request.cookies.get(SESSION_COOKIE_NAME)
+    if not raw_token:
+        return
+    token_hash = hash_session_token(raw_token)
+    with db:
+        db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+
+
 def get_active_session(request: Request, db: sqlite3.Connection) -> dict | None:
     """Validate the vault_session cookie against a non-expired sessions row."""
     raw_token = request.cookies.get(SESSION_COOKIE_NAME)
