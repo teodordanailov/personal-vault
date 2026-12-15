@@ -228,8 +228,11 @@ function buildStrengthMeter(initialValue = "") {
 }
 
 function safeCopyText(text, buttonEl, idleLabel, onToast) {
-  const result = globalThis.navigator?.clipboard?.writeText?.(text);
-  Promise.resolve(result)
+  if (typeof globalThis.navigator?.clipboard?.writeText !== "function") {
+    onToast?.(t("error.generic"), "error");
+    return false;
+  }
+  Promise.resolve(globalThis.navigator.clipboard.writeText(text))
     .then(() => {
       if (buttonEl) {
         buttonEl.classList.add("is-copied");
@@ -249,7 +252,10 @@ function safeCopyText(text, buttonEl, idleLabel, onToast) {
       }
       onToast?.(t("toast.codeCopied"), "success");
     })
-    .catch(() => {});
+    .catch(() => {
+      onToast?.(t("error.generic"), "error");
+    });
+  return true;
 }
 
 function downloadTextFile(filename, text) {
@@ -1452,12 +1458,9 @@ export function renderAuthScreen(container, mode, callbacks = {}) {
           return;
         }
 
-        let kdfParams = state.restoreKdfParams;
-        let authKey = state.restoreAuthKey;
-        let wrappedVaultKeyPassphrase = state.restoreWrappedPass;
-
+        let newPass = "";
         if (state.restoreKeyType === "recovery") {
-          const newPass = newPassField.input.value;
+          newPass = newPassField.input.value;
           const confirmPass = newConfirmField.input.value;
           if (newPass.length < 12) {
             showSlotError(errorSlot, t("setup.passphrase.minLength"));
@@ -1467,14 +1470,6 @@ export function renderAuthScreen(container, mode, callbacks = {}) {
             showSlotError(errorSlot, t("setup.passphrase.mismatch"));
             return;
           }
-          kdfParams = {
-            algorithm: KDF_ALGORITHM,
-            iterations: KDF_ITERATIONS,
-            salt: generateSalt(),
-          };
-          const derived = await derivePassphraseKeys(newPass, kdfParams);
-          authKey = derived.authKey;
-          wrappedVaultKeyPassphrase = await wrapVaultKey(state.restoreVaultKey, derived.kek);
         }
 
         showSlotError(errorSlot, "");
@@ -1483,6 +1478,21 @@ export function renderAuthScreen(container, mode, callbacks = {}) {
         submitBtn.textContent = t("common.loading");
 
         try {
+          let kdfParams = state.restoreKdfParams;
+          let authKey = state.restoreAuthKey;
+          let wrappedVaultKeyPassphrase = state.restoreWrappedPass;
+
+          if (state.restoreKeyType === "recovery") {
+            kdfParams = {
+              algorithm: KDF_ALGORITHM,
+              iterations: KDF_ITERATIONS,
+              salt: generateSalt(),
+            };
+            const derived = await derivePassphraseKeys(newPass, kdfParams);
+            authKey = derived.authKey;
+            wrappedVaultKeyPassphrase = await wrapVaultKey(state.restoreVaultKey, derived.kek);
+          }
+
           const res = await apiSetupRestore({
             kdfParams,
             authKey,
@@ -1493,6 +1503,7 @@ export function renderAuthScreen(container, mode, callbacks = {}) {
             totpCode,
             items: backup.items,
           });
+          newPass = "";
           state.restoreBackupCodes = Array.isArray(res.backupCodes) ? res.backupCodes : [];
           state.restoreNewRecoveryKey = "";
           state.restoreNewPassphrase = "";

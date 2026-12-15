@@ -109,6 +109,18 @@ def test_auth_module_covers_all_five_modes_and_required_flows():
     assert "12" in src
 
 
+def test_auth_safe_copy_and_restore_recovery_guards():
+    src = (JS_DIR / "ui" / "auth.js").read_text(encoding="utf-8")
+    assert 'typeof globalThis.navigator?.clipboard?.writeText !== "function"' in src
+    assert "return false;" in src
+    # Verify restore Step 2 sets busy/disabled and opens try/catch before derivePassphraseKeys.
+    restore_step2 = src.split("if (state.restoreStep === 2)")[1].split("// Step 3 of Restore")[0]
+    busy_idx = restore_step2.index("state.busy = true;")
+    try_idx = restore_step2.index("try {", busy_idx)
+    derive_idx = restore_step2.index("derivePassphraseKeys(newPass, kdfParams)")
+    assert busy_idx < try_idx < derive_idx
+
+
 def test_main_module_exports_lifecycle_helpers_and_autolock_wiring():
     src = (JS_DIR / "main.js").read_text(encoding="utf-8")
 
