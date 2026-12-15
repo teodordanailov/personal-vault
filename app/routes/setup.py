@@ -186,6 +186,7 @@ def get_status(
     db: sqlite3.Connection = Depends(get_db),
 ) -> dict:
     """Return vault initialization, session authentication, and forced-2FA status."""
+    app_version = getattr(request.app.state, "app_version", "v0.0.0-dev")
     row = db.execute(
         "SELECT setup_completed, totp_reset_required FROM vault_config WHERE id = 1"
     ).fetchone()
@@ -195,6 +196,7 @@ def get_status(
             "setupCompleted": False,
             "authenticated": False,
             "totpResetRequired": False,
+            "version": app_version,
         }
 
     session = get_active_session(request, db)
@@ -204,6 +206,7 @@ def get_status(
         "setupCompleted": True,
         "authenticated": authenticated,
         "totpResetRequired": totp_reset_required,
+        "version": app_version,
     }
 
 

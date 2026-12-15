@@ -1322,10 +1322,19 @@ export function renderEditor(container, actions = {}) {
       )
     : null;
 
+  const version = typeof actions?.getAppVersion === "function" ? actions.getAppVersion() : "";
+  const mobileVersionBadge = version
+    ? el("span", {
+        class: "badge badge-version mobile-only",
+        text: version,
+        title: t("app.version", { version }),
+      })
+    : null;
+
   const topbar = el(
     "div",
     { class: "editor-topbar" },
-    el("div", { class: "editor-topbar-left" }, backBtn, statusPill),
+    el("div", { class: "editor-topbar-left" }, backBtn, statusPill, mobileVersionBadge),
     el("div", { class: "editor-topbar-right" }, modeSegmented, pinBtn, trashBtn),
   );
 

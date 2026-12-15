@@ -60,6 +60,11 @@ let mobileEditorOpen = false;
 let editorMode = "split";
 let creatingNote = false;
 let activeWorkspaceActions = null;
+let appVersion = "";
+
+export function getAppVersion() {
+  return appVersion;
+}
 
 function getEl(id) {
   return globalThis.document?.getElementById?.(id) || null;
@@ -344,6 +349,7 @@ function showAuth(mode, initialState = null) {
     renderAuthScreen(authView, mode, {
       initialState,
       getTheme,
+      getAppVersion,
       onThemeToggle: () => cycleTheme(),
       onLangToggle: () => toggleLang(),
       onToast: (msg, variant) => showToast(msg, variant),
@@ -513,6 +519,7 @@ export function mountWorkspace() {
 
   const actions = {
     getTheme,
+    getAppVersion,
     setTheme: (nextTheme) => {
       const resolved = setTheme(nextTheme);
       renderNavigationPanes();
@@ -713,6 +720,7 @@ export async function lockVault(reason = "manual") {
     let nextMode = "unlock";
     try {
       const status = await apiStatus();
+      appVersion = typeof status.version === "string" ? status.version.trim() : "";
       setupCompletedFlag = Boolean(status.setupCompleted);
       if (!status.setupCompleted) {
         nextMode = "setup";
@@ -895,6 +903,7 @@ async function bootstrap() {
   const runBootStatus = async () => {
     try {
       const status = await apiStatus();
+      appVersion = typeof status.version === "string" ? status.version.trim() : "";
       setupCompletedFlag = Boolean(status.setupCompleted);
       if (!status.setupCompleted) {
         showAuth("setup");

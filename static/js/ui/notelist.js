@@ -276,5 +276,18 @@ export function renderNoteList(container, actions = {}) {
     bodyEl = el("div", { class: "notelist-scroll" }, ...cards);
   }
 
-  container.replaceChildren(header, bodyEl);
+  const version = typeof actions?.getAppVersion === "function" ? actions.getAppVersion() : "";
+  const versionFooter = version
+    ? el("div", {
+        class: "notelist-version",
+        text: version,
+        title: t("app.version", { version }),
+      })
+    : null;
+
+  if (versionFooter) {
+    container.replaceChildren(header, bodyEl, versionFooter);
+  } else {
+    container.replaceChildren(header, bodyEl);
+  }
 }

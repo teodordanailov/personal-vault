@@ -233,6 +233,14 @@ body.app-body {
   border: 1px solid var(--border-hairline);
 }
 
+.badge-version {
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  border: 1px solid var(--border-hairline);
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
 .badge-danger {
   background: var(--danger-soft);
   color: var(--danger);

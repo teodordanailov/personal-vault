@@ -14,7 +14,10 @@ from app.security import sign_ephemeral_token
 
 def test_health_and_security_headers(client):
     r = client.get("/api/health")
-    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is True
+    assert isinstance(body["version"], str) and body["version"]
     expected_csp = (
         "default-src 'self'; script-src 'self'; style-src 'self'; "
         "img-src 'self' data:; font-src 'self'; connect-src 'self'; "
@@ -30,11 +33,11 @@ def test_health_and_security_headers(client):
 
 
 def test_setup_flow_completes_once_and_locks_permanently(client):
-    assert client.get("/api/status").json() == {
-        "setupCompleted": False,
-        "authenticated": False,
-        "totpResetRequired": False,
-    }
+    status_before = client.get("/api/status").json()
+    assert status_before["setupCompleted"] is False
+    assert status_before["authenticated"] is False
+    assert status_before["totpResetRequired"] is False
+    assert isinstance(status_before["version"], str) and status_before["version"]
     preview_resp = client.post("/api/setup/totp-preview")
     assert preview_resp.status_code == 200
     preview = preview_resp.json()
@@ -67,11 +70,11 @@ def test_setup_flow_completes_once_and_locks_permanently(client):
     assert "httponly" in set_cookie
     assert "samesite=strict" in set_cookie
 
-    assert client.get("/api/status").json() == {
-        "setupCompleted": True,
-        "authenticated": True,
-        "totpResetRequired": False,
-    }
+    status_after = client.get("/api/status").json()
+    assert status_after["setupCompleted"] is True
+    assert status_after["authenticated"] is True
+    assert status_after["totpResetRequired"] is False
+    assert isinstance(status_after["version"], str) and status_after["version"]
     assert client.post("/api/setup", json=payload).status_code == 403
     assert client.post("/api/setup/totp-preview").status_code == 403
     assert client.post("/api/setup/restore", json={**payload, "items": []}).status_code == 403

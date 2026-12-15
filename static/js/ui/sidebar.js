@@ -686,12 +686,22 @@ export function renderSidebar(container, actions = {}) {
     el("span", { text: t("sidebar.logout") }),
   );
 
+  const version = typeof actions?.getAppVersion === "function" ? actions.getAppVersion() : "";
+  const versionRow = version
+    ? el("div", {
+        class: "sidebar-version",
+        text: `${t("app.title")} · ${version}`,
+        title: t("app.version", { version }),
+      })
+    : null;
+
   const footer = el(
     "div",
     { class: "sidebar-footer" },
     el("div", { class: "sidebar-footer-actions" }, langBtn, themeBtn),
     el("div", { class: "sidebar-footer-actions" }, settingsBtn, lockBtn),
     el("div", { class: "sidebar-footer-row" }, logoutBtn),
+    versionRow,
   );
 
   container.replaceChildren(header, scrollBody, footer);

@@ -690,12 +690,22 @@ export function renderAuthScreen(container, mode, callbacks = {}) {
       rerender();
     });
 
+    const version = typeof callbacks?.getAppVersion === "function" ? callbacks.getAppVersion() : "";
+    const versionBadge = version
+      ? el("span", {
+          class: "badge badge-version",
+          text: version,
+          title: t("app.version", { version }),
+        })
+      : null;
+
     const brand = el(
       "div",
       { class: "brand-row" },
       el("span", { class: "brand-mark" }, createIcon("lock", "icon-sm")),
       el("span", { class: "brand-name", text: t("app.title") }),
       el("span", { class: "badge badge-aes", text: t("app.badge.aes") }),
+      versionBadge,
     );
 
     return el(

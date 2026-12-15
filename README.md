@@ -72,6 +72,13 @@ Open `http://localhost:8000` (or `http://127.0.0.1:8000`).
    curl -fsS http://127.0.0.1:8000/api/health
    ```
 
+To stamp the container with the current Semantic Version git tag (displayed in the UI on every screen and returned by `/api/status` and `/api/health`):
+
+```bash
+git tag -a v0.1.0 -m "Release v0.1.0"
+APP_VERSION=$(git describe --tags --always) docker compose up -d --build
+```
+
 The `docker-compose.yml` binds port `8000` exclusively to `127.0.0.1` so the vault is never exposed over plain HTTP on public interfaces, mounts `./data:/data`, runs as non-root user `vault` (deterministic `1000:1000` by default via `VAULT_UID`/`VAULT_GID`), and applies `read_only: true` with `no-new-privileges:true`.
 
 ---

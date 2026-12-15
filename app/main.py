@@ -13,6 +13,7 @@ from app.db import init_db
 from app.routes.auth import router as auth_router
 from app.routes.setup import router as setup_router
 from app.routes.vault import router as vault_router
+from app.version import resolve_app_version
 
 STRICT_CSP = (
     "default-src 'self'; "
@@ -35,13 +36,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     resolved_settings = load_settings() if settings is None else settings
     init_db(resolved_settings.db_path)
 
+    app_version = resolve_app_version()
+
     app = FastAPI(
         title="Personal vault",
+        version=app_version,
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
     )
     app.state.settings = resolved_settings
+    app.state.app_version = app_version
 
     @app.middleware("http")
     async def security_headers_middleware(request: Request, call_next):
@@ -54,9 +59,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return response
 
     @app.get("/api/health")
-    def health() -> dict[str, bool]:
+    def health() -> dict[str, bool | str]:
         """Liveness healthcheck endpoint."""
-        return {"ok": True}
+        return {"ok": True, "version": app.state.app_version}
 
     app.include_router(setup_router)
     app.include_router(auth_router)

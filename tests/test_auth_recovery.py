@@ -157,11 +157,11 @@ def test_forced_totp_reset_login_skips_2fa_and_flags_status(setup_client):
     assert body["wrappedVaultKeyPassphrase"] == ctx["wrapped_pass"]
     assert body["kdfParams"]["iterations"] == 600000
 
-    assert client.get("/api/status").json() == {
-        "setupCompleted": True,
-        "authenticated": True,
-        "totpResetRequired": True,
-    }
+    status_after_reset = client.get("/api/status").json()
+    assert status_after_reset["setupCompleted"] is True
+    assert status_after_reset["authenticated"] is True
+    assert status_after_reset["totpResetRequired"] is True
+    assert isinstance(status_after_reset["version"], str) and status_after_reset["version"]
 
 
 def test_login_requires_second_factor_and_does_not_consume_totp_on_bad_auth_key(setup_client):

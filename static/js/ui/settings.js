@@ -284,6 +284,18 @@ export function openSettingsModal(actions = {}) {
           renderBackupTab(body);
         }
 
+        const appVersion =
+          typeof actions?.getAppVersion === "function" ? actions.getAppVersion() : "";
+        if (appVersion) {
+          body.appendChild(
+            el("div", {
+              class: "settings-version",
+              text: `${t("app.title")} · ${appVersion}`,
+              title: t("app.version", { version: appVersion }),
+            }),
+          );
+        }
+
         const footer = el(
           "div",
           { class: "modal-footer" },

@@ -1,6 +1,9 @@
 services:
   vault:
-    build: .
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-v0.1.0}
     container_name: personal-vault
     restart: unless-stopped
     ports:

@@ -4,6 +4,7 @@
 
 export default {
   "app.title": "Personal vault",
+  "app.version": "Version {version}",
   "app.subtitle": "Zero-Knowledge Encrypted Notes & Secrets",
   "app.badge.aes": "AES-256",
   "app.badge.zk": "Zero-Knowledge",
