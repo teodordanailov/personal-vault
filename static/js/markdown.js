@@ -31,6 +31,55 @@ const CHECKBOX_TOGGLE_RE = /^((?:\s*>\s*)*\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\](?
 const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
 const ESCAPABLE_PUNCTUATION_RE = /^[*_~`\\[\]()#>-]/;
 
+let pendingClipboardClearTimer = null;
+let pendingClipboardClearCallback = null;
+
+function safeClipboardWrite(text) {
+  try {
+    const result = globalThis.navigator?.clipboard?.writeText?.(text);
+    return Promise.resolve(result).catch(() => {});
+  } catch {
+    return Promise.resolve();
+  }
+}
+
+function scheduleFallbackClipboardClear(doc, delayMs, onClearClipboard) {
+  if (pendingClipboardClearTimer !== null) {
+    globalThis.clearTimeout(pendingClipboardClearTimer);
+    pendingClipboardClearTimer = null;
+  }
+  pendingClipboardClearCallback = typeof onClearClipboard === "function" ? onClearClipboard : null;
+  pendingClipboardClearTimer = globalThis.setTimeout(() => {
+    pendingClipboardClearTimer = null;
+    const cb = pendingClipboardClearCallback;
+    pendingClipboardClearCallback = null;
+    if (!doc || typeof doc.hasFocus !== "function" || doc.hasFocus()) {
+      safeClipboardWrite("");
+    }
+    cb?.();
+  }, delayMs);
+}
+
+/**
+ * Cancel any pending fallback clipboard-clear timer (for example on vault lock),
+ * optionally wiping the clipboard immediately while the document is focused.
+ */
+export function clearPendingClipboardTimer({ clearClipboard = false, document: docOverride = null } = {}) {
+  if (pendingClipboardClearTimer !== null) {
+    globalThis.clearTimeout(pendingClipboardClearTimer);
+    pendingClipboardClearTimer = null;
+  }
+  const cb = pendingClipboardClearCallback;
+  pendingClipboardClearCallback = null;
+  if (clearClipboard) {
+    const targetDoc = docOverride || globalThis.document;
+    if (!targetDoc || typeof targetDoc.hasFocus !== "function" || targetDoc.hasFocus()) {
+      safeClipboardWrite("");
+    }
+    cb?.();
+  }
+}
+
 function matchCodeFenceOpen(line) {
   const backticks = line.match(/^(`{3,})([^`]*)$/);
   if (backticks) {
@@ -1020,7 +1069,6 @@ function renderSecretCard(block, doc, handlers) {
 
   let isRevealed = false;
   let autoHideTimer = null;
-  let clipboardClearTimer = null;
   const copyFeedback = createCopyFeedbackController(copyBtn, doc, handlers, "secret.copy");
 
   const revealTimeoutMs =
@@ -1087,25 +1135,8 @@ function renderSecretCard(block, doc, handlers) {
         clearAfterMs: clipboardClearMs,
       });
     } else {
-      try {
-        globalThis.navigator?.clipboard?.writeText?.(block.value);
-      } catch {
-        // Ignore clipboard errors in restricted environments.
-      }
-      if (clipboardClearTimer !== null) {
-        globalThis.clearTimeout(clipboardClearTimer);
-      }
-      clipboardClearTimer = globalThis.setTimeout(() => {
-        clipboardClearTimer = null;
-        if (typeof doc.hasFocus !== "function" || doc.hasFocus()) {
-          try {
-            globalThis.navigator?.clipboard?.writeText?.("");
-          } catch {
-            // Ignore clipboard errors when tab loses focus.
-          }
-        }
-        handlers?.onClearClipboard?.();
-      }, clipboardClearMs);
+      safeClipboardWrite(block.value);
+      scheduleFallbackClipboardClear(doc, clipboardClearMs, handlers?.onClearClipboard);
     }
 
     copyFeedback.trigger();
@@ -1125,10 +1156,6 @@ function renderSecretCard(block, doc, handlers) {
     handlers.registerCleanup(() => {
       hideSecret();
       copyFeedback.clear();
-      if (clipboardClearTimer !== null) {
-        globalThis.clearTimeout(clipboardClearTimer);
-        clipboardClearTimer = null;
-      }
     });
   }
 
@@ -1158,11 +1185,7 @@ function renderCodeBlock(block, doc, handlers) {
     if (typeof handlers?.onCopyCode === "function") {
       handlers.onCopyCode(block.code);
     } else {
-      try {
-        globalThis.navigator?.clipboard?.writeText?.(block.code);
-      } catch {
-        // Ignore clipboard errors in restricted environments.
-      }
+      safeClipboardWrite(block.code);
     }
     copyFeedback.trigger();
   });

@@ -29,8 +29,21 @@ def test_markdown_blocks_xss_and_javascript_urls():
         "renderMarkdownToDOM",
         "serializeSecretBlock",
         "replaceSecretBlock",
+        "clearPendingClipboardTimer",
     ):
         assert f"export function {fn}" in src
+
+
+def test_markdown_clipboard_fallback_catches_async_rejections_and_survives_cleanup():
+    src = MD_PATH.read_text(encoding="utf-8")
+    assert "writeText" in src
+    assert "Promise.resolve" in src
+    assert ".catch(" in src
+    assert "pendingClipboardClearTimer" in src
+    assert "scheduleFallbackClipboardClear" in src
+    # Verify writeText is wrapped in safeClipboardWrite rather than called unguarded directly.
+    direct_calls = [line for line in src.splitlines() if "writeText" in line]
+    assert len(direct_calls) == 1, f"Expected single guarded writeText call site, found: {direct_calls}"
 
 
 def test_markdown_has_no_external_urls_storage_or_forward_icon_import():
