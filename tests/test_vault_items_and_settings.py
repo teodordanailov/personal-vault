@@ -346,3 +346,100 @@ def test_backup_import_rolls_back_atomically_on_invalid_payload(setup_client):
     assert len(bundle_after["items"]) == 1
     assert bundle_after["items"][0]["id"] == new_id
     assert bundle_after["items"][0]["revision"] == 3
+
+
+def test_vault_credential_routes_enforce_rate_limiting(setup_client):
+    client, ctx = setup_client
+
+    # Obtain a valid rotateToken first so we can verify /2fa/rotate/confirm also enforces 429
+    start = client.post(
+        "/api/vault/2fa/rotate/start",
+        json={"authKey": ctx["auth_key"], "backupCode": ctx["backup_codes"][0]},
+    )
+    assert start.status_code == 200
+    rotate_token = start.json()["rotateToken"]
+    new_secret = start.json()["secret"]
+
+    # 5 consecutive failed checks across credential/2FA-verifying vault routes (with spoofed XFF)
+    assert (
+        client.post(
+            "/api/vault/passphrase",
+            json={
+                "currentAuthKey": "wrong-key",
+                "kdfParams": {"algorithm": "PBKDF2-SHA256", "iterations": 600000, "salt": "bmV3c2FsdA=="},
+                "newAuthKey": "new-key",
+                "newWrappedVaultKeyPassphrase": {"v": 1, "iv": "bmV3aXY=", "ct": "bmV3Y3Q="},
+            },
+            headers={"X-Forwarded-For": "10.0.0.1"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/vault/2fa/rotate/start",
+            json={"authKey": ctx["auth_key"], "totpCode": "000000"},
+            headers={"X-Forwarded-For": "10.0.0.2"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/vault/2fa/rotate/confirm",
+            json={"rotateToken": rotate_token, "totpCode": "000000"},
+            headers={"X-Forwarded-For": "10.0.0.3"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/vault/2fa/backup-codes",
+            json={"authKey": ctx["auth_key"], "totpCode": "000000"},
+            headers={"X-Forwarded-For": "10.0.0.4"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/vault/backup/import",
+            json={"authKey": "wrong-key", "items": []},
+            headers={"X-Forwarded-For": "10.0.0.5"},
+        ).status_code
+        == 401
+    )
+
+    # All 5 credential/2FA-verifying routes must now reject even valid payloads with 429 + Retry-After
+    locked_responses = [
+        client.post(
+            "/api/vault/passphrase",
+            json={
+                "currentAuthKey": ctx["auth_key"],
+                "kdfParams": {"algorithm": "PBKDF2-SHA256", "iterations": 600000, "salt": "bmV3c2FsdA=="},
+                "newAuthKey": "new-key",
+                "newWrappedVaultKeyPassphrase": {"v": 1, "iv": "bmV3aXY=", "ct": "bmV3Y3Q="},
+            },
+            headers={"X-Forwarded-For": "10.0.0.99"},
+        ),
+        client.post(
+            "/api/vault/2fa/rotate/start",
+            json={"authKey": ctx["auth_key"], "backupCode": ctx["backup_codes"][1]},
+            headers={"X-Forwarded-For": "10.0.0.99"},
+        ),
+        client.post(
+            "/api/vault/2fa/rotate/confirm",
+            json={"rotateToken": rotate_token, "totpCode": pyotp.TOTP(new_secret).now()},
+            headers={"X-Forwarded-For": "10.0.0.99"},
+        ),
+        client.post(
+            "/api/vault/2fa/backup-codes",
+            json={"authKey": ctx["auth_key"], "backupCode": ctx["backup_codes"][1]},
+            headers={"X-Forwarded-For": "10.0.0.99"},
+        ),
+        client.post(
+            "/api/vault/backup/import",
+            json={"authKey": ctx["auth_key"], "items": []},
+            headers={"X-Forwarded-For": "10.0.0.99"},
+        ),
+    ]
+    for resp in locked_responses:
+        assert resp.status_code == 429
+        assert int(resp.headers["retry-after"]) > 0

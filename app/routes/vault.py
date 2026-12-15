@@ -13,8 +13,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import JSONResponse
 
 from app.config import Settings
-from app.deps import format_utc_iso, get_db, get_settings, require_session, utc_now
-from app.routes.auth import require_initialized_vault, verify_and_consume_second_factor
+from app.deps import format_utc_iso, get_client_ip, get_db, get_settings, require_session, utc_now
+from app.routes.auth import (
+    enforce_rate_limit,
+    require_initialized_vault,
+    verify_and_consume_second_factor,
+)
 from app.schemas import (
     BackupCodesRegenerateRequest,
     BackupImportRequest,
@@ -24,8 +28,10 @@ from app.schemas import (
     VaultItemPutRequest,
 )
 from app.security import (
+    clear_auth_failures,
     encrypt_server_text,
     hash_secret,
+    record_auth_failure,
     sign_ephemeral_token,
     verify_ephemeral_token,
     verify_secret,
@@ -67,8 +73,14 @@ def _require_active_vault(
     return session, row
 
 
-def _verify_auth_key(row: sqlite3.Row, auth_key: str) -> None:
+def _verify_auth_key(
+    db: sqlite3.Connection,
+    client_ip: str,
+    row: sqlite3.Row,
+    auth_key: str,
+) -> None:
     if not verify_secret(row["auth_hash"], auth_key):
+        record_auth_failure(db, client_ip)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid credentials",
@@ -78,6 +90,7 @@ def _verify_auth_key(row: sqlite3.Row, auth_key: str) -> None:
 def _verify_second_factor_or_401(
     db: sqlite3.Connection,
     settings: Settings,
+    client_ip: str,
     row: sqlite3.Row,
     totp_code: str | None,
     backup_code: str | None,
@@ -92,6 +105,7 @@ def _verify_second_factor_or_401(
             issue_session=False,
         )
     except ValueError as exc:
+        record_auth_failure(db, client_ip)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid credentials",
@@ -219,10 +233,12 @@ def change_passphrase(
     payload: PassphraseChangeRequest,
     ctx: tuple[dict, sqlite3.Row] = Depends(_require_active_vault),
     db: sqlite3.Connection = Depends(get_db),
+    client_ip: str = Depends(get_client_ip),
 ) -> dict:
     """Verify current authKey, rotate Master Passphrase credentials, and invalidate other sessions."""
     session, row = ctx
-    _verify_auth_key(row, payload.currentAuthKey)
+    enforce_rate_limit(db, client_ip)
+    _verify_auth_key(db, client_ip, row, payload.currentAuthKey)
 
     new_auth_hash = hash_secret(payload.newAuthKey)
     kdf_params_json = payload.kdfParams.model_dump_json()
@@ -248,6 +264,7 @@ def change_passphrase(
         db.rollback()
         raise
 
+    clear_auth_failures(db, client_ip)
     return {"ok": True}
 
 
@@ -257,20 +274,24 @@ def start_2fa_rotation(
     ctx: tuple[dict, sqlite3.Row] = Depends(_require_vault_context),
     settings: Settings = Depends(get_settings),
     db: sqlite3.Connection = Depends(get_db),
+    client_ip: str = Depends(get_client_ip),
 ) -> dict:
     """Begin TOTP rotation (or forced re-enrollment when totp_reset_required == 1)."""
     session, row = ctx
-    _verify_auth_key(row, payload.authKey)
+    enforce_rate_limit(db, client_ip)
+    _verify_auth_key(db, client_ip, row, payload.authKey)
 
     if row["totp_reset_required"] != 1:
         _verify_second_factor_or_401(
             db,
             settings,
+            client_ip,
             row,
             payload.totpCode,
             payload.backupCode,
         )
 
+    clear_auth_failures(db, client_ip)
     secret = generate_totp_secret()
     otpauth_uri = pyotp.TOTP(secret).provisioning_uri(
         name=_TOTP_ACCOUNT,
@@ -305,9 +326,11 @@ def confirm_2fa_rotation(
     ctx: tuple[dict, sqlite3.Row] = Depends(_require_vault_context),
     settings: Settings = Depends(get_settings),
     db: sqlite3.Connection = Depends(get_db),
+    client_ip: str = Depends(get_client_ip),
 ) -> dict:
     """Confirm new TOTP secret, clear totp_reset_required, and issue 8 fresh backup codes."""
     session, _ = ctx
+    enforce_rate_limit(db, client_ip)
     try:
         token_data = verify_ephemeral_token(
             settings.server_secret,
@@ -315,6 +338,7 @@ def confirm_2fa_rotation(
             payload.rotateToken,
         )
     except ValueError as exc:
+        record_auth_failure(db, client_ip)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or expired rotation token",
@@ -330,6 +354,7 @@ def confirm_2fa_rotation(
         or not hmac.compare_digest(token_session_id, session["id"])
         or not isinstance(prev_totp_digest, str)
     ):
+        record_auth_failure(db, client_ip)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid rotation token payload",
@@ -337,6 +362,7 @@ def confirm_2fa_rotation(
 
     totp_ok, matched_step = verify_totp_code(secret, payload.totpCode, last_used_step=None)
     if not totp_ok or matched_step is None:
+        record_auth_failure(db, client_ip)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid TOTP verification code",
@@ -355,6 +381,7 @@ def confirm_2fa_rotation(
             prev_totp_digest,
         ):
             db.rollback()
+            record_auth_failure(db, client_ip)
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Rotation token already used or superseded",
@@ -379,6 +406,7 @@ def confirm_2fa_rotation(
         db.rollback()
         raise
 
+    clear_auth_failures(db, client_ip)
     return {"ok": True, "backupCodes": backup_codes_plain}
 
 
@@ -388,13 +416,16 @@ def regenerate_backup_codes(
     ctx: tuple[dict, sqlite3.Row] = Depends(_require_active_vault),
     settings: Settings = Depends(get_settings),
     db: sqlite3.Connection = Depends(get_db),
+    client_ip: str = Depends(get_client_ip),
 ) -> dict:
     """Verify current authKey + 2FA and replace all backup codes with 8 fresh ones."""
     _, row = ctx
-    _verify_auth_key(row, payload.authKey)
+    enforce_rate_limit(db, client_ip)
+    _verify_auth_key(db, client_ip, row, payload.authKey)
     _verify_second_factor_or_401(
         db,
         settings,
+        client_ip,
         row,
         payload.totpCode,
         payload.backupCode,
@@ -415,6 +446,7 @@ def regenerate_backup_codes(
         db.rollback()
         raise
 
+    clear_auth_failures(db, client_ip)
     return {"ok": True, "backupCodes": backup_codes_plain}
 
 
@@ -423,10 +455,12 @@ def import_vault_backup(
     payload: BackupImportRequest,
     ctx: tuple[dict, sqlite3.Row] = Depends(_require_active_vault),
     db: sqlite3.Connection = Depends(get_db),
+    client_ip: str = Depends(get_client_ip),
 ) -> dict:
     """Atomically replace all encrypted_items from a validated backup payload."""
     _, row = ctx
-    _verify_auth_key(row, payload.authKey)
+    enforce_rate_limit(db, client_ip)
+    _verify_auth_key(db, client_ip, row, payload.authKey)
     now_iso = format_utc_iso(utc_now())
 
     try:
@@ -455,4 +489,5 @@ def import_vault_backup(
         db.rollback()
         raise
 
+    clear_auth_failures(db, client_ip)
     return {"ok": True, "importedCount": len(payload.items)}

@@ -66,7 +66,7 @@ def require_initialized_vault(db: sqlite3.Connection) -> sqlite3.Row:
     return row
 
 
-def _enforce_rate_limit(db: sqlite3.Connection, rate_key: str) -> None:
+def enforce_rate_limit(db: sqlite3.Connection, rate_key: str) -> None:
     allowed, retry_after = check_rate_limit(db, rate_key)
     if not allowed:
         raise HTTPException(
@@ -159,7 +159,7 @@ def login(
 ) -> dict:
     """Authenticate with authKey and TOTP/backup code (or bypass 2FA during host reset)."""
     row = require_initialized_vault(db)
-    _enforce_rate_limit(db, client_ip)
+    enforce_rate_limit(db, client_ip)
 
     if not verify_secret(row["auth_hash"], payload.authKey):
         record_auth_failure(db, client_ip)
@@ -222,7 +222,7 @@ def recover_verify(
 ) -> dict:
     """Verify Recovery Key + second factor and issue a short-lived recovery token."""
     row = require_initialized_vault(db)
-    _enforce_rate_limit(db, client_ip)
+    enforce_rate_limit(db, client_ip)
 
     if not verify_secret(row["recovery_auth_hash"], payload.recoveryAuthKey):
         record_auth_failure(db, client_ip)
@@ -270,7 +270,7 @@ def recover_complete(
 ) -> dict:
     """Rotate Master Passphrase credentials, invalidate all old sessions, and log in."""
     row = require_initialized_vault(db)
-    _enforce_rate_limit(db, client_ip)
+    enforce_rate_limit(db, client_ip)
 
     try:
         token_data = verify_ephemeral_token(
