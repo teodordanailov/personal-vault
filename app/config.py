@@ -28,26 +28,48 @@ def _parse_bool(raw: str | None, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _read_nonempty_secret_file(secret_path: Path) -> bytes:
+    existing = secret_path.read_bytes().strip()
+    if not existing:
+        raise ValueError(f"Server secret file {secret_path} must not be empty")
+    return existing
+
+
 def _load_or_create_server_secret(secret_path: Path) -> bytes:
     """Read the persisted server secret or atomically create one with 0600 mode."""
     if secret_path.exists():
-        existing = secret_path.read_bytes().strip()
-        if existing:
-            return existing
+        return _read_nonempty_secret_file(secret_path)
 
     generated = secrets.token_urlsafe(32).encode("ascii")
+    tmp_path = secret_path.with_name(
+        f".server-secret.tmp.{os.getpid()}.{secrets.token_hex(6)}"
+    )
+    fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
-        fd = os.open(secret_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    except FileExistsError:
-        return secret_path.read_bytes().strip()
+        # Enforce 0600 regardless of process umask before publishing via os.link.
+        os.fchmod(fd, 0o600)
+        written = 0
+        while written < len(generated):
+            written += os.write(fd, generated[written:])
+        os.fsync(fd)
+    except Exception:
+        os.close(fd)
+        try:
+            os.unlink(tmp_path)
+        except FileNotFoundError:
+            pass
+        raise
+    os.close(fd)
 
     try:
-        # Enforce 0600 regardless of process umask.
-        os.fchmod(fd, 0o600)
-        os.write(fd, generated)
-        os.fsync(fd)
+        os.link(tmp_path, secret_path)
+    except FileExistsError:
+        return _read_nonempty_secret_file(secret_path)
     finally:
-        os.close(fd)
+        try:
+            os.unlink(tmp_path)
+        except FileNotFoundError:
+            pass
     return generated
 
 
@@ -57,8 +79,10 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     data_dir = Path(source.get("DATA_DIR") or "./data")
     data_dir.mkdir(parents=True, exist_ok=True)
 
-    raw_secret = (source.get("SERVER_SECRET") or "").strip()
-    if raw_secret:
+    if "SERVER_SECRET" in source and source["SERVER_SECRET"] is not None:
+        raw_secret = source["SERVER_SECRET"].strip()
+        if not raw_secret:
+            raise ValueError("SERVER_SECRET must not be empty")
         server_secret = raw_secret.encode("utf-8")
     else:
         server_secret = _load_or_create_server_secret(data_dir / ".server-secret")

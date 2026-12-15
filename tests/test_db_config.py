@@ -42,6 +42,25 @@ def test_load_settings_defaults_and_overrides(tmp_path):
     assert custom.session_ttl_hours == 12
 
 
+def test_rejects_empty_server_secret_file(tmp_path):
+    secret_file = tmp_path / ".server-secret"
+    secret_file.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_settings({"DATA_DIR": str(tmp_path)})
+
+    secret_file.write_text("   \n\t ", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_settings({"DATA_DIR": str(tmp_path)})
+
+
+def test_rejects_empty_or_whitespace_server_secret_env(tmp_path):
+    with pytest.raises(ValueError):
+        load_settings({"DATA_DIR": str(tmp_path), "SERVER_SECRET": ""})
+
+    with pytest.raises(ValueError):
+        load_settings({"DATA_DIR": str(tmp_path), "SERVER_SECRET": "   \t\n"})
+
+
 def test_init_db_enables_wal_and_enforces_single_vault_config_row(tmp_path):
     db_path = tmp_path / "vault.db"
     init_db(db_path)
