@@ -1,0 +1,9 @@
+[project]
+name = "obsidian-vault"
+version = "0.1.0"
+description = "Self-hosted single-user Zero-Knowledge encrypted notes and secrets vault"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
