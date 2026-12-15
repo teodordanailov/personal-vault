@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <meta name="referrer" content="no-referrer">
+  <title>ObsidianVault</title>
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/layout.css">
+  <link rel="stylesheet" href="/static/css/editor.css">
+</head>
+<body class="app-body">
+  <noscript>
+    <div class="noscript-banner">
+      JavaScript and the Web Crypto API are required for client-side Zero-Knowledge encryption.
+    </div>
+  </noscript>
+
+  <div id="app" class="app-root">
+    <div id="boot-screen" class="boot-screen" role="status" aria-live="polite">
+      <div class="boot-card">
+        <div class="boot-pulse" aria-hidden="true"></div>
+        <span class="boot-title">ObsidianVault</span>
+        <span class="boot-status">Initializing Zero-Knowledge Vault…</span>
+      </div>
+    </div>
+
+    <main id="auth-view" class="auth-shell hidden" aria-label="Authentication"></main>
+
+    <div id="workspace-view" class="workspace-shell hidden">
+      <div id="sidebar-backdrop" class="sidebar-backdrop hidden" aria-hidden="true"></div>
+      <aside id="sidebar-pane" class="sidebar-pane" aria-label="Vault navigation"></aside>
+      <section id="notelist-pane" class="notelist-pane" aria-label="Notes list"></section>
+      <main id="editor-pane" class="editor-pane" aria-label="Note editor"></main>
+    </div>
+  </div>
+
+  <div id="modal-root" class="modal-root hidden" aria-hidden="true"></div>
+  <div id="toast-root" class="toast-root" role="region" aria-live="polite" aria-label="Notifications"></div>
+
+  <script type="module" src="/static/js/main.js"></script>
+</body>
+</html>
