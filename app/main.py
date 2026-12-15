@@ -12,6 +12,7 @@ from app.config import Settings, load_settings
 from app.db import init_db
 from app.routes.auth import router as auth_router
 from app.routes.setup import router as setup_router
+from app.routes.vault import router as vault_router
 
 STRICT_CSP = (
     "default-src 'self'; "
@@ -59,6 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(setup_router)
     app.include_router(auth_router)
+    app.include_router(vault_router)
 
     if _STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")

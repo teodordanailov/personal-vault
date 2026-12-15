@@ -40,7 +40,7 @@ _RECOVERY_TOKEN_PURPOSE = "recover-passphrase"
 _RECOVERY_TOKEN_TTL_SECONDS = 600
 
 
-def _require_initialized_vault(db: sqlite3.Connection) -> sqlite3.Row:
+def require_initialized_vault(db: sqlite3.Connection) -> sqlite3.Row:
     row = db.execute(
         """
         SELECT
@@ -80,7 +80,7 @@ def _auth_hash_digest(auth_hash: str) -> str:
     return hashlib.sha256(auth_hash.encode("utf-8")).hexdigest()
 
 
-def _verify_and_consume_second_factor(
+def verify_and_consume_second_factor(
     db: sqlite3.Connection,
     settings: Settings,
     totp_secret_enc: str,
@@ -145,7 +145,7 @@ def _verify_and_consume_second_factor(
 @router.get("/params")
 def get_auth_params(db: sqlite3.Connection = Depends(get_db)) -> dict:
     """Return the client PBKDF2 key-derivation parameters for login."""
-    row = _require_initialized_vault(db)
+    row = require_initialized_vault(db)
     return {"kdfParams": json.loads(row["kdf_params_json"])}
 
 
@@ -158,7 +158,7 @@ def login(
     client_ip: str = Depends(get_client_ip),
 ) -> dict:
     """Authenticate with authKey and TOTP/backup code (or bypass 2FA during host reset)."""
-    row = _require_initialized_vault(db)
+    row = require_initialized_vault(db)
     _enforce_rate_limit(db, client_ip)
 
     if not verify_secret(row["auth_hash"], payload.authKey):
@@ -174,7 +174,7 @@ def login(
             raw_session, _ = create_session_record(db, settings.session_ttl_hours)
     else:
         try:
-            raw_session = _verify_and_consume_second_factor(
+            raw_session = verify_and_consume_second_factor(
                 db,
                 settings,
                 row["totp_secret_enc"],
@@ -221,7 +221,7 @@ def recover_verify(
     client_ip: str = Depends(get_client_ip),
 ) -> dict:
     """Verify Recovery Key + second factor and issue a short-lived recovery token."""
-    row = _require_initialized_vault(db)
+    row = require_initialized_vault(db)
     _enforce_rate_limit(db, client_ip)
 
     if not verify_secret(row["recovery_auth_hash"], payload.recoveryAuthKey):
@@ -232,7 +232,7 @@ def recover_verify(
         )
 
     try:
-        _verify_and_consume_second_factor(
+        verify_and_consume_second_factor(
             db,
             settings,
             row["totp_secret_enc"],
@@ -269,7 +269,7 @@ def recover_complete(
     client_ip: str = Depends(get_client_ip),
 ) -> dict:
     """Rotate Master Passphrase credentials, invalidate all old sessions, and log in."""
-    row = _require_initialized_vault(db)
+    row = require_initialized_vault(db)
     _enforce_rate_limit(db, client_ip)
 
     try:

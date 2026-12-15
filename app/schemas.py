@@ -114,6 +114,22 @@ class TotpRotateConfirmRequest(BaseModel):
     totpCode: str = Field(min_length=1)
 
 
+class BackupCodesRegenerateRequest(BaseModel):
+    """Authenticated single-use backup code regeneration payload."""
+
+    authKey: str = Field(min_length=1)
+    totpCode: str | None = None
+    backupCode: str | None = None
+
+
+class VaultItemPutRequest(BaseModel):
+    """Authenticated encrypted note/folder upsert payload with optimistic concurrency."""
+
+    kind: Literal["note", "folder"]
+    expectedRevision: int = Field(ge=0)
+    payload: EncryptedPayload
+
+
 class BackupImportRequest(BaseModel):
     """Authenticated full-vault atomic backup import payload."""
 
