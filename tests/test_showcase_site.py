@@ -85,9 +85,12 @@ def test_og_image_is_valid_1200x630_png() -> None:
 
 def test_pages_workflow_and_dockerignore_configured() -> None:
     workflow = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+    assert "actions/checkout@v4" not in workflow
+    assert "clone --depth=1" in workflow
     assert "actions/upload-pages-artifact@v3" in workflow
     assert "actions/deploy-pages@v4" in workflow
     assert re.search(r'path:\s*"?site"?', workflow)
+    assert not (ROOT / ".github" / "workflows" / "static.yml").exists()
 
     dockerignore = (ROOT / ".dockerignore").read_text(encoding="utf-8")
     assert "site/" in dockerignore
