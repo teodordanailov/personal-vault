@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0D1014" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#FAF9F6" media="(prefers-color-scheme: light)">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+
+  <title>Personal vault — Self-Hosted Zero-Knowledge Encrypted Notes &amp; Secrets</title>
+  <meta name="description" content="A self-hosted, single-user zero-knowledge vault for encrypted Markdown notes and secrets. Built with Python 3.12, FastAPI, SQLite (WAL), and native Web Crypto API — with zero Node.js dependencies.">
+  <meta name="keywords" content="Personal vault, zero-knowledge notes, encrypted notes, self-hosted vault, Web Crypto API, AES-256-GCM, FastAPI, SQLite, Markdown secrets, AGPL-3.0">
+  <meta name="author" content="Teodor Danailov">
+  <link rel="canonical" href="https://teodordanailov.github.io/personal-vault/">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Personal vault">
+  <meta property="og:title" content="Personal vault — Self-Hosted Zero-Knowledge Encrypted Notes &amp; Secrets">
+  <meta property="og:description" content="Encrypted in your browser before a single byte hits the server. Python 3.12 + FastAPI + SQLite (WAL) + Web Crypto API with zero Node.js.">
+  <meta property="og:url" content="https://teodordanailov.github.io/personal-vault/">
+  <meta property="og:image" content="https://teodordanailov.github.io/personal-vault/assets/og-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Personal vault Obsidian Minimal dark interface showing encrypted notes and inline emerald secret blocks">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Personal vault — Zero-Knowledge Self-Hosted Notes &amp; Secrets">
+  <meta name="twitter:description" content="Client-side AES-256-GCM encryption, inline secret cards, TOTP 2FA, and single-container Python deployment with zero Node.js.">
+  <meta name="twitter:image" content="https://teodordanailov.github.io/personal-vault/assets/og-preview.png">
+
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <link rel="stylesheet" href="./css/tokens.css">
+  <link rel="stylesheet" href="./css/styles.css">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Personal vault",
+    "applicationCategory": "SecurityApplication",
+    "operatingSystem": "Linux, macOS, Windows (Docker & Python 3.12+)",
+    "description": "Self-hosted, single-user zero-knowledge vault for encrypted Markdown notes and secrets using browser Web Crypto API, Python 3.12, FastAPI, and SQLite WAL.",
+    "softwareVersion": "0.1.0",
+    "license": "https://www.gnu.org/licenses/agpl-3.0.en.html",
+    "url": "https://teodordanailov.github.io/personal-vault/",
+    "codeRepository": "https://github.com/teodordanailov/personal-vault",
+    "author": {
+      "@type": "Person",
+      "name": "Teodor Danailov"
+    },
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
+</head>
+<body class="site-body">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <div class="ambient-backdrop" aria-hidden="true">
+    <div class="ambient-glow"></div>
+    <div class="ambient-grid"></div>
+  </div>
+
+  <!-- Sticky Glassmorphic Header -->
+  <header class="site-header" id="site-header">
+    <div class="container nav-inner">
+      <a href="#top" class="brand" aria-label="Personal vault home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="icon icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </span>
+        <span class="brand-name">Personal vault</span>
+        <span class="version-pill mono">v0.1.0</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#preview" class="nav-link">Live Preview</a>
+        <a href="#features" class="nav-link">Features</a>
+        <a href="#security" class="nav-link">Security</a>
+        <a href="#self-host" class="nav-link">Self-Host</a>
+        <a href="#faq" class="nav-link">FAQ</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button type="button" class="btn btn-icon-ghost" id="theme-toggle" aria-label="Switch to light theme" title="Toggle theme">
+          <svg class="icon icon-sm theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2"></path><path d="M12 20v2"></path>
+            <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+            <path d="M2 12h2"></path><path d="M20 12h2"></path>
+            <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+          </svg>
+          <svg class="icon icon-sm theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+        </button>
+
+        <a href="https://github.com/teodordanailov/personal-vault" class="btn btn-primary btn-nav-gh" target="_blank" rel="noopener noreferrer">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"></path>
+          </svg>
+          <span>GitHub</span>
+        </a>
+
+        <button type="button" class="btn btn-icon-ghost nav-menu-btn" id="mobile-menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-drawer">
+          <svg class="icon icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="6" x2="20" y2="6"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="18" x2="20" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Navigation Drawer -->
+  <div class="mobile-backdrop hidden" id="mobile-backdrop" aria-hidden="true"></div>
+  <aside class="mobile-drawer hidden" id="mobile-drawer" aria-label="Mobile navigation">
+    <div class="mobile-drawer-header">
+      <span class="brand-name">Personal vault</span>
+      <button type="button" class="btn btn-icon-ghost" id="mobile-menu-close" aria-label="Close menu">
+        <svg class="icon icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 6 6 18"></path><path d="m6 6 12 12"></path>
+        </svg>
+      </button>
+    </div>
+    <nav class="mobile-drawer-links">
+      <a href="#preview" class="mobile-nav-link">Live Preview</a>
+      <a href="#features" class="mobile-nav-link">Features</a>
+      <a href="#security" class="mobile-nav-link">Security Architecture</a>
+      <a href="#self-host" class="mobile-nav-link">Self-Host in 60s</a>
+      <a href="#faq" class="mobile-nav-link">FAQ</a>
+    </nav>
+    <div class="mobile-drawer-footer">
+      <a href="https://github.com/teodordanailov/personal-vault" class="btn btn-primary btn-full" target="_blank" rel="noopener noreferrer">
+        View on GitHub
+      </a>
+    </div>
+  </aside>
+
+  <main id="main-content">
+    <!-- Hero Section -->
+    <section class="hero" id="top">
+      <div class="container">
+        <div class="hero-copy" data-reveal>
+          <a href="https://github.com/teodordanailov/personal-vault/blob/main/LICENSE" class="eyebrow-pill" target="_blank" rel="noopener noreferrer">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            <span>Open Source · AGPL-3.0 · Zero-Knowledge · Self-Hosted</span>
+          </a>
+
+          <h1 class="hero-title">
+            Your notes and secrets.<br>
+            <span class="hero-title-accent">Encrypted before they leave your browser.</span>
+          </h1>
+
+          <p class="hero-subtitle">
+            Personal vault is a single-user, self-hosted Markdown vault built with
+            <strong>Python 3.12, FastAPI, SQLite (WAL)</strong>, and native browser
+            <strong>Web Crypto API</strong> — with zero Node.js, zero npm, and zero plaintext on the server.
+          </p>
+
+          <div class="hero-actions">
+            <a href="https://github.com/teodordanailov/personal-vault" class="btn btn-primary btn-lg" target="_blank" rel="noopener noreferrer">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"></path>
+              </svg>
+              <span>Explore on GitHub</span>
+              <svg class="icon icon-xs btn-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path>
+              </svg>
+            </a>
+            <a href="#self-host" class="btn btn-secondary btn-lg">
+              <span>Self-Host in 60s</span>
+            </a>
+          </div>
+
+          <ul class="hero-facts" aria-label="Core technical highlights">
+            <li><span class="fact-dot" aria-hidden="true"></span>AES-256-GCM &amp; PBKDF2 600k</li>
+            <li><span class="fact-dot" aria-hidden="true"></span>Zero Node.js / npm</li>
+            <li><span class="fact-dot" aria-hidden="true"></span>TOTP 2FA + 8 Backup Codes</li>
+            <li><span class="fact-dot" aria-hidden="true"></span>Single SQLite (WAL) File</li>
+          </ul>
+        </div>
+
+        <!-- Interactive 3-Pane Workspace Preview -->
+        <div class="preview-stage" id="preview" data-reveal>
+          <div class="preview-caption-row">
+            <span class="preview-hint">
+              <span class="pulse-dot" aria-hidden="true"></span>
+              Interactive preview — switch notes, reveal the emerald secret card, toggle checklists, or <span class="nowrap">press <kbd class="kbd mono">⌘K</kbd></span>
+            </span>
+            <button type="button" class="btn btn-xs btn-ghost" id="demo-open-palette-btn">
+              <svg class="icon icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+              </svg>
+              <span>Try Quick Search</span>
+              <kbd class="kbd mono">⌘K</kbd>
+            </button>
+          </div>
+
+          <div class="app-window" role="region" aria-label="Interactive Personal vault workspace preview">
+            <div class="window-chrome">
+              <div class="window-dots" aria-hidden="true">
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+              </div>
+              <div class="window-url mono">
+                <svg class="icon icon-xs url-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+                <span>https://vault.example.com</span>
+              </div>
+              <div class="window-status">
+                <span class="save-status is-saved">
+                  <span class="status-led" aria-hidden="true"></span>
+                  Unlocked · RAM Key
+                </span>
+              </div>
+            </div>
+
+            <div class="workspace-mock">
+              <!-- Pane 1: Sidebar -->
+              <aside class="mock-sidebar" aria-label="Demo vault sidebar">
+                <div class="mock-sidebar-brand">
+                  <span class="mock-brand-icon" aria-hidden="true">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                      <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                    </svg>
+                  </span>
+                  <span class="mock-brand-title">Personal vault</span>
+                </div>
+
+                <button type="button" class="mock-search-trigger" id="demo-sidebar-search">
+                  <svg class="icon icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+                  </svg>
+                  <span>Quick jump…</span>
+                  <kbd class="kbd mono">⌘K</kbd>
+                </button>
+
+                <div class="mock-nav-group">
+                  <div class="mock-nav-label">Vault</div>
+                  <button type="button" class="mock-nav-item is-active" data-filter="all">
+                    <span>All Notes</span>
+                    <span class="mock-count mono">3</span>
+                  </button>
+                  <button type="button" class="mock-nav-item" data-filter="pinned">
+                    <span>Pinned</span>
+                    <span class="mock-count mono">2</span>
+                  </button>
+                </div>
+
+                <div class="mock-nav-group">
+                  <div class="mock-nav-label">Folders</div>
+                  <button type="button" class="mock-nav-item" data-filter="folder:Infrastructure">
+                    <span>Infrastructure</span>
+                    <span class="mock-count mono">2</span>
+                  </button>
+                  <button type="button" class="mock-nav-item" data-filter="folder:Security">
+                    <span>Security</span>
+                    <span class="mock-count mono">1</span>
+                  </button>
+                </div>
+
+                <div class="mock-nav-group">
+                  <div class="mock-nav-label">Tags</div>
+                  <div class="mock-tags-wrap">
+                    <span class="tag-pill">#deploy</span>
+                    <span class="tag-pill">#prod</span>
+                    <span class="tag-pill">#recovery</span>
+                  </div>
+                </div>
+
+                <div class="mock-sidebar-foot mono">
+                  <span>AES-256-GCM</span>
+                  <span>v0.1.0</span>
+                </div>
+              </aside>
+
+              <!-- Pane 2: Notes List -->
+              <div class="mock-notelist" aria-label="Demo notes list">
+                <div class="mock-notelist-head">
+                  <span class="mock-notelist-title" id="demo-list-heading">All Notes</span>
+                  <span class="mock-count mono" id="demo-list-count">3</span>
+                </div>
+                <div class="mock-notelist-items" id="demo-notelist" role="listbox" aria-label="Sample notes"></div>
+              </div>
+
+              <!-- Pane 3: Editor Canvas -->
+              <div class="mock-editor" aria-label="Demo note editor">
+                <div class="mock-editor-topbar">
+                  <div class="mock-editor-meta-left">
+                    <span class="mock-folder-badge" id="demo-editor-folder">Infrastructure</span>
+                    <span class="save-status is-saved" id="demo-save-badge">Encrypted &amp; synced · rev 4</span>
+                  </div>
+                  <div class="mock-editor-tags" id="demo-editor-tags"></div>
+                </div>
+                <div class="mock-editor-canvas" id="demo-editor-canvas"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bento Features Section -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head" data-reveal>
+          <span class="section-eyebrow mono">FEATURES</span>
+          <h2 class="section-title">Everything a personal vault needs. Nothing it doesn&rsquo;t.</h2>
+          <p class="section-desc">
+            Designed to be easy to run, effortless to write in, and small enough to audit from top to bottom in an afternoon.
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <!-- Card 1 (Wide 7) -->
+          <article class="bento-card bento-span-7" data-reveal>
+            <div class="bento-icon" aria-hidden="true">
+              <svg class="icon icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              </svg>
+            </div>
+            <h3 class="bento-title">Zero-Knowledge Client-Side Cryptography</h3>
+            <p class="bento-text">
+              Your Master Passphrase is stretched with <strong>PBKDF2-SHA256 (600,000 iterations)</strong> and split via
+              <strong>HKDF-SHA256</strong> into an authentication key and a local KEK. The 256-bit <code>VaultKey</code>
+              lives strictly in browser RAM while unlocked — never in <code>localStorage</code>, cookies, or server memory.
+            </p>
+            <div class="crypto-pills mono" aria-label="Cryptographic primitives">
+              <span class="crypto-pill">PBKDF2-SHA256 · 600k</span>
+              <span class="crypto-arrow" aria-hidden="true">&rarr;</span>
+              <span class="crypto-pill">HKDF-SHA256</span>
+              <span class="crypto-arrow" aria-hidden="true">&rarr;</span>
+              <span class="crypto-pill is-accent">AES-256-GCM</span>
+            </div>
+          </article>
+
+          <!-- Card 2 (5) -->
+          <article class="bento-card bento-span-5" data-reveal>
+            <div class="bento-icon" aria-hidden="true">
+              <svg class="icon icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="7.5" cy="15.5" r="5.5"></circle>
+                <path d="m21 2-9.6 9.6"></path>
+                <path d="m15.5 7.5 3 3L22 7l-3-3"></path>
+              </svg>
+            </div>
+            <h3 class="bento-title">Inline <code class="mono">:::secret</code> Blocks</h3>
+            <p class="bento-text">
+              Keep API tokens and SSH passphrases right inside your runbooks. Secret blocks stay masked by default, reveal on click, and are automatically excluded from search indexes, previews, and default Markdown exports.
+            </p>
+            <div class="mini-secret-demo">
+              <div class="mini-secret-top">
+                <span class="mini-secret-label mono">Production API Token</span>
+                <span class="mini-secret-pill mono">Masked</span>
+              </div>
+              <div class="mini-secret-dots mono">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
+            </div>
+          </article>
+
+          <!-- Card 3 (4) -->
+          <article class="bento-card bento-span-4" data-reveal>
+            <div class="bento-icon" aria-hidden="true">
+              <svg class="icon icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+              </svg>
+            </div>
+            <h3 class="bento-title">TOTP 2FA &amp; Recovery Key</h3>
+            <p class="bento-text">
+              Inline SVG QR enrollment with TOTP replay protection, 8 single-use backup codes, Argon2id auth verification, and a 256-bit Base32 Recovery Key that wraps a second copy of your vault key.
+            </p>
+          </article>
+
+          <!-- Card 4 (4) -->
+          <article class="bento-card bento-span-4" data-reveal>
+            <div class="bento-icon" aria-hidden="true">
+              <svg class="icon icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="16 18 22 12 16 6"></polyline>
+                <polyline points="8 6 2 12 8 18"></polyline>
+              </svg>
+            </div>
+            <h3 class="bento-title">Zero Node.js. Easy to Audit.</h3>
+            <p class="bento-text">
+              Pure Python 3.12 + FastAPI + SQLite (WAL) on the server and native ES Modules + Web Crypto in the browser. Ships as a non-root, read-only Docker container with zero frontend build pipeline.
+            </p>
+          </article>
+
+          <!-- Card 5 (4) -->
+          <article class="bento-card bento-span-4" data-reveal>
+            <div class="bento-icon" aria-hidden="true">
+              <svg class="icon icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                <path d="M3 3v5h5"></path>
+              </svg>
+            </div>
+            <h3 class="bento-title">409 Conflict Guard &amp; Backups</h3>
+            <p class="bento-text">
+              Optimistic revision checks prevent concurrent tabs from silently overwriting edits. Export portable encrypted <code>.vault.json</code> archives or take live WAL-safe SQLite snapshots via CLI.
+            </p>
+          </article>
+
+          <!-- Card 6 (Wide 12) -->
+          <article class="bento-card bento-span-12 bento-ergonomics" data-reveal>
+            <div class="ergonomics-copy">
+              <div class="bento-icon" aria-hidden="true">
+                <svg class="icon icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path>
+                  <path d="M2 12h20"></path>
+                </svg>
+              </div>
+              <h3 class="bento-title">Obsidian Minimal Ergonomics — Dark &amp; Light, EN &amp; BG</h3>
+              <p class="bento-text">
+                Distraction-free Markdown prose, interactive task checklists, syntax-styled code blocks, instant <kbd class="kbd mono">⌘K</kbd> command palette, auto-lock timer, and full English &amp; Bulgarian translations built right in.
+              </p>
+            </div>
+            <div class="ergonomics-swatches" aria-label="Theme swatches">
+              <div class="swatch-card swatch-dark">
+                <span class="swatch-dot" aria-hidden="true"></span>
+                <div>
+                  <div class="swatch-name">Obsidian Dark</div>
+                  <div class="swatch-hex mono">#0D1014 · #10B981</div>
+                </div>
+              </div>
+              <div class="swatch-card swatch-light">
+                <span class="swatch-dot" aria-hidden="true"></span>
+                <div>
+                  <div class="swatch-name">Warm Paper Light</div>
+                  <div class="swatch-hex mono">#FAF9F6 · #059669</div>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Security & Trust Boundary Architecture -->
+    <section class="section section-tinted" id="security">
+      <div class="container">
+        <div class="section-head" data-reveal>
+          <span class="section-eyebrow mono">SECURITY ARCHITECTURE</span>
+          <h2 class="section-title">A verifiable trust boundary — not marketing fluff.</h2>
+          <p class="section-desc">
+            Every key derivation and AES-GCM operation runs inside your browser&rsquo;s native Web Crypto engine. The server never receives your passphrase, recovery key, or note plaintext.
+          </p>
+        </div>
+
+        <div class="arch-diagram" data-reveal aria-label="Zero-Knowledge encryption pipeline diagram">
+          <!-- Browser Zone -->
+          <div class="arch-zone arch-zone-browser">
+            <div class="arch-zone-head">
+              <span class="zone-badge zone-badge-trusted mono">TRUSTED · CLIENT BROWSER</span>
+              <span class="zone-sub">Plaintext &amp; unwrapped keys never leave RAM</span>
+            </div>
+
+            <div class="arch-steps">
+              <div class="arch-node">
+                <div class="arch-node-title">Master Passphrase</div>
+                <div class="arch-node-meta mono">Never transmitted</div>
+              </div>
+              <div class="arch-connector" aria-hidden="true">&darr;</div>
+              <div class="arch-node">
+                <div class="arch-node-title">PBKDF2-SHA256 &rarr; HKDF-SHA256</div>
+                <div class="arch-node-meta mono">600,000 iterations · domain separation</div>
+              </div>
+              <div class="arch-split">
+                <div class="arch-node arch-node-emerald">
+                  <div class="arch-node-title">KEK &rarr; VaultKey (256-bit)</div>
+                  <div class="arch-node-meta mono">Unwrapped in JS RAM only</div>
+                </div>
+                <div class="arch-node">
+                  <div class="arch-node-title">authKey (Derived)</div>
+                  <div class="arch-node-meta mono">Sent over TLS for login</div>
+                </div>
+              </div>
+              <div class="arch-connector" aria-hidden="true">&darr;</div>
+              <div class="arch-node arch-node-emerald">
+                <div class="arch-node-title">AES-256-GCM + Associated Data</div>
+                <div class="arch-node-meta mono">Encrypts titles, bodies, folders &amp; secrets</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Boundary Divider -->
+          <div class="arch-boundary" aria-hidden="true">
+            <div class="boundary-line"></div>
+            <div class="boundary-pill mono">TLS 1.3 · Ciphertext Only</div>
+            <div class="boundary-line"></div>
+          </div>
+
+          <!-- Server Zone -->
+          <div class="arch-zone arch-zone-server">
+            <div class="arch-zone-head">
+              <span class="zone-badge zone-badge-untrusted mono">SELF-HOSTED SERVER</span>
+              <span class="zone-sub">FastAPI + SQLite (WAL) · Blind storage</span>
+            </div>
+
+            <div class="arch-steps">
+              <div class="arch-node">
+                <div class="arch-node-title">Auth &amp; Session Guard</div>
+                <div class="arch-node-meta mono">Argon2id verify · TOTP replay check · rate limit</div>
+              </div>
+              <div class="arch-connector" aria-hidden="true">&darr;</div>
+              <div class="arch-node">
+                <div class="arch-node-title">HttpOnly; SameSite=Strict Cookie</div>
+                <div class="arch-node-meta mono">Secure flag enforced in production</div>
+              </div>
+              <div class="arch-connector" aria-hidden="true">&darr;</div>
+              <div class="arch-node">
+                <div class="arch-node-title">SQLite (WAL Mode)</div>
+                <div class="arch-node-meta mono">Opaque ciphertext · wrapped keys · revisions</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Honest Comparison -->
+        <div class="audit-grid" data-reveal>
+          <div class="audit-card audit-card-browser">
+            <h3 class="audit-title">Strictly in your browser</h3>
+            <ul class="audit-list">
+              <li>Master Passphrase &amp; 256-bit Base32 Recovery Key</li>
+              <li>Unwrapped 256-bit <code>VaultKey</code> (cleared on lock/logout)</li>
+              <li>Decrypted Markdown titles, tags, folders &amp; note prose</li>
+              <li>Inline <code>:::secret</code> values (masked by default, never indexed)</li>
+            </ul>
+          </div>
+
+          <div class="audit-card audit-card-server">
+            <h3 class="audit-title">Transparently visible to the server</h3>
+            <ul class="audit-list">
+              <li>Argon2id hash of derived <code>authKey</code> &amp; Fernet-encrypted TOTP secret</li>
+              <li>Wrapped vault keys &amp; AES-256-GCM ciphertext blobs</li>
+              <li>Structural metadata: item IDs, kinds, revision numbers &amp; timestamps</li>
+              <li>Rate-limit counters &amp; ephemeral session tokens</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Hardening Chips -->
+        <div class="hardening-strip" data-reveal aria-label="Browser and container hardening headers">
+          <span class="hardening-label mono">HARDENING</span>
+          <div class="hardening-chips mono">
+            <span class="chip">CSP: script-src &apos;self&apos;</span>
+            <span class="chip">frame-ancestors &apos;none&apos;</span>
+            <span class="chip">X-Content-Type-Options: nosniff</span>
+            <span class="chip">Referrer-Policy: no-referrer</span>
+            <span class="chip">Cache-Control: no-store</span>
+            <span class="chip">Docker read_only: true</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Self-Host in 60 Seconds -->
+    <section class="section" id="self-host">
+      <div class="container">
+        <div class="section-head" data-reveal>
+          <span class="section-eyebrow mono">SELF-HOSTING</span>
+          <h2 class="section-title">Up and running in under 60 seconds.</h2>
+          <p class="section-desc">
+            Deploy a hardened, non-root Python container bound exclusively to <code>127.0.0.1</code> behind Caddy or Nginx — or run it locally with Python 3.12+.
+          </p>
+        </div>
+
+        <div class="deploy-layout" data-reveal>
+          <div class="deploy-steps">
+            <div class="deploy-step">
+              <span class="step-num mono">01</span>
+              <div>
+                <h3 class="step-title">Clone &amp; configure</h3>
+                <p class="step-text">Copy <code>.env.example</code> to <code>.env</code> and keep <code>COOKIE_SECURE=true</code> behind HTTPS.</p>
+              </div>
+            </div>
+            <div class="deploy-step">
+              <span class="step-num mono">02</span>
+              <div>
+                <h3 class="step-title">Start the container</h3>
+                <p class="step-text">Mount <code>./data:/data</code> with UID <code>1000:1000</code> and launch via Docker Compose.</p>
+              </div>
+            </div>
+            <div class="deploy-step">
+              <span class="step-num mono">03</span>
+              <div>
+                <h3 class="step-title">Enroll &amp; save Recovery Key</h3>
+                <p class="step-text">Open your HTTPS domain, create your Master Passphrase, scan your TOTP QR code, and store your 256-bit Recovery Key offline.</p>
+              </div>
+            </div>
+
+            <div class="secure-context-note">
+              <strong>HTTPS Required:</strong> Browsers restrict Web Crypto (<code>crypto.subtle</code>) to Secure Contexts (<code>https://</code> or <code>localhost</code>). Always place Caddy or Nginx in front of production deployments.
+            </div>
+          </div>
+
+          <div class="code-showcase">
+            <div class="code-tabs" role="tablist" aria-label="Deployment methods">
+              <button type="button" class="code-tab is-active" role="tab" aria-selected="true" aria-controls="panel-docker" id="tab-docker" data-tab="docker">Docker Compose</button>
+              <button type="button" class="code-tab" role="tab" aria-selected="false" aria-controls="panel-python" id="tab-python" data-tab="python">Local Python</button>
+              <button type="button" class="code-tab" role="tab" aria-selected="false" aria-controls="panel-caddy" id="tab-caddy" data-tab="caddy">Caddy HTTPS</button>
+            </div>
+
+            <div class="code-panel" id="panel-docker" role="tabpanel" aria-labelledby="tab-docker" data-panel="docker">
+              <div class="code-block">
+                <div class="code-block-header">
+                  <span class="code-block-lang mono">bash · production</span>
+                  <button type="button" class="btn btn-xs btn-ghost copy-code-btn" data-copy-target="code-docker">
+                    <svg class="icon icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="8" y="8" width="14" height="14" rx="2" ry="2"></rect>
+                      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+                    </svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <pre class="code-block-pre"><code class="code-block-code mono" id="code-docker">git clone https://github.com/teodordanailov/personal-vault.git
+cd personal-vault
+cp .env.example .env
+mkdir -p data &amp;&amp; sudo chown 1000:1000 data
+docker compose up -d --build
+curl -fsS http://127.0.0.1:8000/api/health</code></pre>
+              </div>
+            </div>
+
+            <div class="code-panel hidden" id="panel-python" role="tabpanel" aria-labelledby="tab-python" data-panel="python">
+              <div class="code-block">
+                <div class="code-block-header">
+                  <span class="code-block-lang mono">bash · loopback dev</span>
+                  <button type="button" class="btn btn-xs btn-ghost copy-code-btn" data-copy-target="code-python">
+                    <svg class="icon icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="8" y="8" width="14" height="14" rx="2" ry="2"></rect>
+                      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+                    </svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <pre class="code-block-pre"><code class="code-block-code mono" id="code-python">git clone https://github.com/teodordanailov/personal-vault.git
+cd personal-vault
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+COOKIE_SECURE=false DATA_DIR=./data \
+  .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000</code></pre>
+              </div>
+            </div>
+
+            <div class="code-panel hidden" id="panel-caddy" role="tabpanel" aria-labelledby="tab-caddy" data-panel="caddy">
+              <div class="code-block">
+                <div class="code-block-header">
+                  <span class="code-block-lang mono">Caddyfile · automatic TLS</span>
+                  <button type="button" class="btn btn-xs btn-ghost copy-code-btn" data-copy-target="code-caddy">
+                    <svg class="icon icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="8" y="8" width="14" height="14" rx="2" ry="2"></rect>
+                      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+                    </svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <pre class="code-block-pre"><code class="code-block-code mono" id="code-caddy">vault.example.com {
+    reverse_proxy 127.0.0.1:8000
+}</code></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ Section -->
+    <section class="section section-tinted" id="faq">
+      <div class="container container-narrow">
+        <div class="section-head" data-reveal>
+          <span class="section-eyebrow mono">FAQ</span>
+          <h2 class="section-title">Common questions</h2>
+        </div>
+
+        <div class="faq-list" data-reveal>
+          <details class="faq-item" open>
+            <summary class="faq-question">
+              <span>What happens if I forget my Master Passphrase?</span>
+              <span class="faq-chevron" aria-hidden="true"></span>
+            </summary>
+            <div class="faq-answer">
+              During initial setup, Personal vault generates a 256-bit Base32 <strong>Recovery Key</strong> that wraps an independent copy of your <code>VaultKey</code>. With your Recovery Key you can rewrap the vault under a new passphrase without losing any encrypted notes. Without either key, nobody — including the server operator — can decrypt your data.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-question">
+              <span>Can the server administrator read my notes or secrets?</span>
+              <span class="faq-chevron" aria-hidden="true"></span>
+            </summary>
+            <div class="faq-answer">
+              No. Encryption and decryption happen exclusively in your browser via Web Crypto (AES-256-GCM). The SQLite database stores only opaque ciphertext, wrapped keys, and structural metadata such as item IDs, kinds, revision counters, and timestamps.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-question">
+              <span>Why is there no Node.js, React, or npm build pipeline?</span>
+              <span class="faq-chevron" aria-hidden="true"></span>
+            </summary>
+            <div class="faq-answer">
+              Security-sensitive tools should be easy to inspect and maintain. Using native browser ES Modules, CSS tokens, and Web Crypto keeps the codebase compact, eliminates hundreds of transitive JavaScript dependencies, and produces a small Python-only Docker image.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-question">
+              <span>How do backups and 2FA recovery work?</span>
+              <span class="faq-chevron" aria-hidden="true"></span>
+            </summary>
+            <div class="faq-answer">
+              Inside the app you can export a portable encrypted <code>.vault.json</code> archive or redacted Markdown (which strips <code>:::secret</code> values). On the host, run <code>python -m app.cli snapshot</code> for a WAL-consistent SQLite backup, or <code>python -m app.cli reset-2fa</code> if you lose your authenticator device and all 8 backup codes.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-question">
+              <span>What license is Personal vault released under?</span>
+              <span class="faq-chevron" aria-hidden="true"></span>
+            </summary>
+            <div class="faq-answer">
+              Personal vault is free and open-source software licensed under the <strong>GNU Affero General Public License v3.0 (AGPL-3.0)</strong>. You are free to self-host, audit, modify, and share it under the terms of the license.
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Closing CTA -->
+    <section class="section cta-section">
+      <div class="container">
+        <div class="cta-card" data-reveal>
+          <div class="cta-glow" aria-hidden="true"></div>
+          <span class="section-eyebrow mono">OPEN SOURCE · AGPL-3.0</span>
+          <h2 class="cta-title">Own your notes. Audit every line.</h2>
+          <p class="cta-subtitle">
+            Inspect the cryptography, browse the FastAPI backend, or spin up your own encrypted vault with Docker Compose.
+          </p>
+          <div class="cta-actions">
+            <a href="https://github.com/teodordanailov/personal-vault" class="btn btn-primary btn-lg" target="_blank" rel="noopener noreferrer">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"></path>
+              </svg>
+              <span>Star &amp; Explore on GitHub</span>
+            </a>
+            <a href="https://github.com/teodordanailov/personal-vault/issues" class="btn btn-secondary btn-lg" target="_blank" rel="noopener noreferrer">
+              <span>View Issues &amp; Roadmap</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <a href="#top" class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+          </span>
+          <span class="brand-name">Personal vault</span>
+        </a>
+        <p class="footer-desc">
+          Self-hosted, single-user zero-knowledge vault for encrypted notes and secrets.
+        </p>
+      </div>
+
+      <div class="footer-cols">
+        <div class="footer-col">
+          <div class="footer-heading">Product</div>
+          <a href="#preview">Live Preview</a>
+          <a href="#features">Features</a>
+          <a href="#security">Security</a>
+          <a href="#self-host">Self-Host</a>
+          <a href="#faq">FAQ</a>
+        </div>
+
+        <div class="footer-col">
+          <div class="footer-heading">GitHub</div>
+          <a href="https://github.com/teodordanailov/personal-vault" target="_blank" rel="noopener noreferrer">Repository</a>
+          <a href="https://github.com/teodordanailov/personal-vault/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+          <a href="https://github.com/teodordanailov/personal-vault/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+          <a href="https://github.com/teodordanailov/personal-vault/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0 License</a>
+        </div>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <span>&copy; 2026 Teodor Danailov · Licensed under GNU AGPL-3.0</span>
+      <span class="mono">Zero Node.js · Web Crypto API · SQLite WAL</span>
+    </div>
+  </footer>
+
+  <!-- Interactive Demo Command Palette Modal (⌘K) -->
+  <div class="modal-backdrop hidden" id="demo-palette-modal" role="dialog" aria-modal="true" aria-labelledby="demo-palette-title">
+    <div class="palette-card">
+      <div class="palette-search-row">
+        <svg class="icon icon-sm palette-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+        </svg>
+        <label class="sr-only" id="demo-palette-title" for="demo-palette-input">Search notes, tags, and secret labels</label>
+        <input type="search" id="demo-palette-input" class="palette-input" placeholder="Search titles, tags, or secret labels (secret values never indexed)…" autocomplete="off">
+        <kbd class="kbd mono">Esc</kbd>
+      </div>
+      <div class="palette-results" id="demo-palette-results" role="listbox" aria-label="Search results"></div>
+      <div class="palette-foot mono">
+        <span>Try searching &ldquo;deploy&rdquo;, &ldquo;recovery&rdquo;, or a secret value like &ldquo;pv_demo&rdquo;</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div class="toast-root" id="toast-root" role="region" aria-live="polite" aria-label="Notifications"></div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
