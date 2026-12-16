@@ -1,5 +1,3 @@
-import time
-
 import pyotp
 import pytest
 
