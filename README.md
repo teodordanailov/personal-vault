@@ -1,5 +1,8 @@
 ![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+[![Open Issues](https://img.shields.io/github/issues/teodordanailov/personal-vault)](https://github.com/teodordanailov/personal-vault/issues)
+[![Release](https://img.shields.io/github/v/release/teodordanailov/personal-vault)](https://github.com/teodordanailov/personal-vault/releases)
+[![License](https://img.shields.io/github/license/teodordanailov/personal-vault)](https://github.com/teodordanailov/personal-vault/blob/main/LICENSE)
 # Personal vault
 
 A self-hosted, zero-knowledge encrypted notes and secrets vault built with **Python 3.12 + FastAPI + SQLite (WAL)** and native browser **Web Crypto API + ES Modules** — with **zero Node.js or npm** dependencies.
