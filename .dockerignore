@@ -10,6 +10,8 @@ __pycache__/
 *.pyc
 data/
 docs/
+site/
+.github/
 tests/
 pyproject.toml
 requirements-dev.txt
