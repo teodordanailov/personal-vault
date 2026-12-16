@@ -5,6 +5,12 @@ description = "Self-hosted single-user Zero-Knowledge encrypted notes and secret
 license = { file = "LICENSE" }
 requires-python = ">=3.12"
 
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]

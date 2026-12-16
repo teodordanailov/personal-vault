@@ -190,6 +190,25 @@ On the next login with your Master Passphrase (or Recovery Key), the vault will 
 
 ---
 
+## Container releases
+
+The [Vault CI and image workflow](.github/workflows/vault.yml) runs Python checks and
+smoke-tests the Linux amd64 image on pull requests and pushes to `main`.
+
+To publish, manually run the workflow on `main` in GitHub Actions. It pushes the tested
+image to GHCR with a commit and run tag, attests build provenance and the SPDX SBOM,
+and reports the immutable image reference in the run summary. On first publication,
+set the GHCR package visibility to public if it must support anonymous pulls.
+
+Verify the image before promoting its digest:
+
+```bash
+gh attestation verify "oci://ghcr.io/teodordanailov/personal-vault@sha256:<digest>" \
+  --repo teodordanailov/personal-vault \
+  --signer-workflow teodordanailov/personal-vault/.github/workflows/vault.yml \
+  --source-ref refs/heads/main
+```
+
 ## License
 
 Copyright (C) 2026 Teodor Danailov

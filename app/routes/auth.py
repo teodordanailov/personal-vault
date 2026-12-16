@@ -169,6 +169,7 @@ def login(
         )
 
     totp_reset_required = row["totp_reset_required"] == 1
+    raw_session: str | None
     if totp_reset_required:
         with db:
             raw_session, _ = create_session_record(db, settings.session_ttl_hours)
@@ -269,7 +270,7 @@ def recover_complete(
     client_ip: str = Depends(get_client_ip),
 ) -> dict:
     """Rotate Master Passphrase credentials, invalidate all old sessions, and log in."""
-    row = require_initialized_vault(db)
+    require_initialized_vault(db)
     enforce_rate_limit(db, client_ip)
 
     try:
