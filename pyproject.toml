@@ -2,6 +2,7 @@
 name = "obsidian-vault"
 version = "0.1.0"
 description = "Self-hosted single-user Zero-Knowledge encrypted notes and secrets vault"
+license = { file = "LICENSE" }
 requires-python = ">=3.12"
 
 [tool.pytest.ini_options]

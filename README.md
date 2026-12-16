@@ -187,3 +187,11 @@ On the next login with your Master Passphrase (or Recovery Key), the vault will 
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pytest -v
 ```
+
+---
+
+## License
+
+Copyright (C) 2026 Teodor Danailov
+
+This project is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see the [LICENSE](LICENSE) file for details.
