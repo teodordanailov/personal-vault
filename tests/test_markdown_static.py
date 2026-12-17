@@ -29,6 +29,8 @@ def test_markdown_blocks_xss_and_javascript_urls():
         "renderMarkdownToDOM",
         "serializeSecretBlock",
         "replaceSecretBlock",
+        "appendSecretBlock",
+        "countNoteSecrets",
         "clearPendingClipboardTimer",
     ):
         assert f"export function {fn}" in src
@@ -67,6 +69,11 @@ def test_markdown_uses_i18n_keys_secret_masking_and_redacted_export():
         "common.copy",
         "common.copied",
         "export.redactedTemplate",
+        "secret.section.title",
+        "secret.section.count",
+        "secret.section.emptyTitle",
+        "secret.section.emptyHint",
+        "secret.section.addAction",
     ):
         assert key in src, f"Missing i18n key {key} in markdown.js"
 

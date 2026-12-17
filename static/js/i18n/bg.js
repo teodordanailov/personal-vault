@@ -228,6 +228,11 @@ export default {
   "secret.modal.valuePlaceholder": "Поставете парола, API токен или ключ...",
   "secret.modal.insert": "Вмъкни тайна",
   "secret.modal.update": "Обнови тайна",
+  "secret.section.title": "Тайни",
+  "secret.section.count": "Тайни ({count})",
+  "secret.section.emptyTitle": "Все още няма добавени тайни",
+  "secret.section.emptyHint": "Добавете пароли, API ключове или токени към тази бележка.",
+  "secret.section.addAction": "+ Добави тайна",
 
   "palette.placeholder": "Търсене в заглавия, текст, етикети и имена на тайни...",
   "palette.noResults": "Няма намерени бележки.",

@@ -392,6 +392,43 @@ export function parseSecretBlocks(markdown) {
 }
 
 /**
+ * Count all secret blocks (both closed `:::secret` and pending unclosed `:::secret` tails)
+ * outside fenced code blocks in a note's Markdown.
+ */
+export function countNoteSecrets(markdown) {
+  const blocks = parseMarkdownAST(markdown);
+  let count = 0;
+  for (const block of blocks) {
+    if (block.type === "secret" || block.type === "unclosed-secret") {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
+ * Append a new canonical `:::secret` block at the end of a note's Markdown,
+ * closing any trailing unclosed `:::secret` fence first and preserving line endings.
+ */
+export function appendSecretBlock(markdown, { label = "", value = "" } = {}) {
+  const src = typeof markdown === "string" ? markdown : "";
+  const eol = src.includes("\r\n") ? "\r\n" : "\n";
+  const canonical = serializeSecretBlock({ label, value });
+  const serialized = eol === "\r\n" ? canonical.replace(/\n/g, "\r\n") : canonical;
+  if (!src.trim()) {
+    return serialized;
+  }
+  const blocks = parseMarkdownAST(src);
+  const lastBlock = blocks.length > 0 ? blocks[blocks.length - 1] : null;
+  if (lastBlock && lastBlock.type === "unclosed-secret") {
+    const closedSrc = /\r?\n$/.test(src) ? `${src}:::` : `${src}${eol}:::`;
+    return `${closedSrc}${eol}${eol}${serialized}`;
+  }
+  const trimmed = src.replace(/\s+$/, "");
+  return `${trimmed}${eol}${eol}${serialized}`;
+}
+
+/**
  * Replace a single secret block identified by 0-based `blockIndex` with updated label/value.
  */
 export function replaceSecretBlock(markdown, blockIndex, { label, value } = {}) {
@@ -1056,15 +1093,27 @@ function renderSecretCard(block, doc, handlers) {
   copyBtn.setAttribute("aria-label", t("secret.copy"));
   setButtonContent(copyBtn, doc, handlers, "copy", t("secret.copy"));
 
-  const editBtn = doc.createElement("button");
-  editBtn.type = "button";
-  editBtn.className = "btn-icon secret-btn secret-btn-edit";
-  editBtn.setAttribute("aria-label", t("secret.edit"));
-  setButtonContent(editBtn, doc, handlers, "edit", t("secret.edit"));
+  const isReadOnly = handlers?.readOnly === true;
 
   actions.appendChild(revealBtn);
   actions.appendChild(copyBtn);
-  actions.appendChild(editBtn);
+  if (!isReadOnly) {
+    const editBtn = doc.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "btn-icon secret-btn secret-btn-edit";
+    editBtn.setAttribute("aria-label", t("secret.edit"));
+    setButtonContent(editBtn, doc, handlers, "edit", t("secret.edit"));
+    editBtn.addEventListener("click", () => {
+      handlers?.onEditSecret?.({
+        index: block.index,
+        label: block.label,
+        value: block.value,
+        startLine: block.startLine,
+        endLine: block.endLine,
+      });
+    });
+    actions.appendChild(editBtn);
+  }
   header.appendChild(actions);
 
   let isRevealed = false;
@@ -1140,16 +1189,6 @@ function renderSecretCard(block, doc, handlers) {
     }
 
     copyFeedback.trigger();
-  });
-
-  editBtn.addEventListener("click", () => {
-    handlers?.onEditSecret?.({
-      index: block.index,
-      label: block.label,
-      value: block.value,
-      startLine: block.startLine,
-      endLine: block.endLine,
-    });
   });
 
   if (typeof handlers?.registerCleanup === "function") {
@@ -1310,9 +1349,111 @@ function renderBlocksInto(container, blocks, doc, handlers) {
   }
 }
 
+function createSecretsSectionAddButton(doc, handlers) {
+  const btn = doc.createElement("button");
+  btn.type = "button";
+  btn.className = "btn btn-secondary btn-sm note-secrets-add-btn";
+  const labelText = t("secret.section.addAction");
+  btn.setAttribute("aria-label", labelText);
+  const iconNode =
+    typeof handlers?.createIcon === "function" ? handlers.createIcon("lock", "icon-xs") : null;
+  if (iconNode) {
+    btn.appendChild(iconNode);
+  }
+  const span = doc.createElement("span");
+  span.className = "btn-label";
+  span.textContent = labelText;
+  btn.appendChild(span);
+  btn.addEventListener("click", () => {
+    handlers?.onAddSecret?.();
+  });
+  return btn;
+}
+
+function renderSecretsSection(secretBlocks, doc, handlers) {
+  const count = secretBlocks.length;
+  const canAdd = handlers?.readOnly !== true && typeof handlers?.onAddSecret === "function";
+
+  const section = doc.createElement("section");
+  section.className = "note-secrets-section";
+  section.setAttribute("data-secrets-count", String(count));
+
+  const divider = doc.createElement("hr");
+  divider.className = "md-hr note-secrets-divider";
+  section.appendChild(divider);
+
+  const header = doc.createElement("div");
+  header.className = "note-secrets-header";
+
+  const heading = doc.createElement("div");
+  heading.className = "note-secrets-heading";
+  const lockIcon =
+    typeof handlers?.createIcon === "function" ? handlers.createIcon("lock", "icon-xs") : null;
+  if (lockIcon) {
+    heading.appendChild(lockIcon);
+  } else {
+    const glyph = doc.createElement("span");
+    glyph.className = "secret-card-lock-glyph";
+    glyph.setAttribute("aria-hidden", "true");
+    glyph.textContent = "🔒";
+    heading.appendChild(glyph);
+  }
+  const titleEl = doc.createElement("span");
+  titleEl.className = "note-secrets-title";
+  titleEl.textContent =
+    count > 0 ? t("secret.section.count", { count }) : t("secret.section.title");
+  heading.appendChild(titleEl);
+  header.appendChild(heading);
+
+  if (count > 0 && canAdd) {
+    header.appendChild(createSecretsSectionAddButton(doc, handlers));
+  }
+  section.appendChild(header);
+
+  if (count === 0) {
+    const emptyBox = doc.createElement("div");
+    emptyBox.className = "note-secrets-empty";
+
+    const copyWrap = doc.createElement("div");
+    copyWrap.className = "note-secrets-empty-copy";
+
+    const emptyTitle = doc.createElement("p");
+    emptyTitle.className = "note-secrets-empty-title";
+    emptyTitle.textContent = t("secret.section.emptyTitle");
+    copyWrap.appendChild(emptyTitle);
+
+    const emptyHint = doc.createElement("p");
+    emptyHint.className = "note-secrets-empty-hint";
+    emptyHint.textContent = t("secret.section.emptyHint");
+    copyWrap.appendChild(emptyHint);
+
+    emptyBox.appendChild(copyWrap);
+    if (canAdd) {
+      emptyBox.appendChild(createSecretsSectionAddButton(doc, handlers));
+    }
+    section.appendChild(emptyBox);
+    return section;
+  }
+
+  const listEl = doc.createElement("div");
+  listEl.className = "note-secrets-list";
+  for (const block of secretBlocks) {
+    if (block.type === "secret") {
+      listEl.appendChild(renderSecretCard(block, doc, handlers));
+    } else if (block.type === "unclosed-secret") {
+      listEl.appendChild(
+        createSecretCardShell(block, doc, handlers, "secret-card-pending").card
+      );
+    }
+  }
+  section.appendChild(listEl);
+  return section;
+}
+
 /**
  * Render Markdown safely into a `DocumentFragment` using pure DOM node construction.
- * Secret blocks render masked by default with Reveal/Hide (30s auto-hide), Copy, and Edit buttons.
+ * Prose renders above a default horizontal divider, and secret blocks (or the empty-state prompt)
+ * render inside a dedicated `.note-secrets-section` below the divider.
  */
 export function renderMarkdownToDOM(markdown, handlers = {}) {
   const doc = handlers?.document || globalThis.document;
@@ -1321,6 +1462,16 @@ export function renderMarkdownToDOM(markdown, handlers = {}) {
   }
   const fragment = doc.createDocumentFragment();
   const blocks = parseMarkdownAST(markdown);
-  renderBlocksInto(fragment, blocks, doc, handlers);
+  const proseBlocks = [];
+  const secretBlocks = [];
+  for (const block of blocks) {
+    if (block.type === "secret" || block.type === "unclosed-secret") {
+      secretBlocks.push(block);
+    } else {
+      proseBlocks.push(block);
+    }
+  }
+  renderBlocksInto(fragment, proseBlocks, doc, handlers);
+  fragment.appendChild(renderSecretsSection(secretBlocks, doc, handlers));
   return fragment;
 }

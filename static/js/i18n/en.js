@@ -228,6 +228,11 @@ export default {
   "secret.modal.valuePlaceholder": "Paste password, API token, or key...",
   "secret.modal.insert": "Insert Secret",
   "secret.modal.update": "Update Secret",
+  "secret.section.title": "Secrets",
+  "secret.section.count": "Secrets ({count})",
+  "secret.section.emptyTitle": "No secrets added yet",
+  "secret.section.emptyHint": "Add passwords, API keys, or tokens to this note.",
+  "secret.section.addAction": "+ Add Secret",
 
   "palette.placeholder": "Search note titles, text, tags, and secret labels...",
   "palette.noResults": "No matching notes found.",
