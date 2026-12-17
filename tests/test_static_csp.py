@@ -131,8 +131,15 @@ def test_css_contains_exact_obsidian_minimal_tokens_and_no_external_urls(client)
         ".md-inline-code",
         ".md-link",
         ".is-copied",
+        ".note-secrets-section",
+        ".note-secrets-divider",
+        ".note-secrets-empty",
+        ".note-secrets-list",
+        ".editor-source-secrets-footer",
     ):
         assert cls in editor_css, f"Missing markdown class styling {cls} in editor.css"
+
+    assert ".editor-body-wrap.mode-split .editor-source-secrets-footer" in editor_css
 
 
 def test_icons_module_uses_pure_create_element_ns_and_implements_all_icons(client):
