@@ -195,6 +195,8 @@ def test_workspace_modules_expose_required_contracts():
     assert "export function renderEditor" in editor_src
     assert "renderMarkdownToDOM" in editor_src
     assert "serializeSecretBlock" in editor_src
+    assert "appendSecretBlock" in editor_src
+    assert "countNoteSecrets" in editor_src
     assert "replaceSecretBlock" in editor_src
     assert "toggleCheckboxAtIndex" in editor_src
     assert "409" in editor_src

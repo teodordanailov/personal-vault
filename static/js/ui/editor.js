@@ -15,7 +15,9 @@ import { ApiError, apiDeleteItem, apiPutItem, apiVaultBundle } from "../api.js";
 import { decryptItem, encryptItem } from "../crypto.js";
 import { getLang, t } from "../i18n/index.js";
 import {
+  appendSecretBlock,
   clearPendingClipboardTimer,
+  countNoteSecrets,
   renderMarkdownToDOM,
   replaceSecretBlock,
   serializeSecretBlock,
@@ -927,7 +929,63 @@ function openSecretModal({ mode = "create", initialLabel = "", initialValue = ""
   });
 }
 
-function renderPreviewContent(previewContent, note, textarea, actions) {
+function renderSourceSecretsFooter(footerEl, note, onAddSecret) {
+  if (!footerEl || !note) {
+    return;
+  }
+  const count = countNoteSecrets(note.markdown || "");
+  const canAdd = !note.trashed && typeof onAddSecret === "function";
+  footerEl.setAttribute("data-secrets-count", String(count));
+
+  const buildAddBtn = () =>
+    el(
+      "button",
+      {
+        type: "button",
+        class: "btn btn-secondary btn-sm note-secrets-add-btn",
+        "aria-label": t("secret.section.addAction"),
+        onClick: () => onAddSecret(),
+      },
+      createIcon("lock", "icon-xs"),
+      el("span", { class: "btn-label", text: t("secret.section.addAction") }),
+    );
+
+  const divider = el("hr", { class: "md-hr note-secrets-divider" });
+  const header = el(
+    "div",
+    { class: "note-secrets-header" },
+    el(
+      "div",
+      { class: "note-secrets-heading" },
+      createIcon("lock", "icon-xs"),
+      el("span", {
+        class: "note-secrets-title",
+        text: count > 0 ? t("secret.section.count", { count }) : t("secret.section.title"),
+      }),
+    ),
+    count > 0 && canAdd ? buildAddBtn() : null,
+  );
+
+  if (count === 0) {
+    const emptyBox = el(
+      "div",
+      { class: "note-secrets-empty" },
+      el(
+        "div",
+        { class: "note-secrets-empty-copy" },
+        el("p", { class: "note-secrets-empty-title", text: t("secret.section.emptyTitle") }),
+        el("p", { class: "note-secrets-empty-hint", text: t("secret.section.emptyHint") }),
+      ),
+      canAdd ? buildAddBtn() : null,
+    );
+    footerEl.replaceChildren(divider, header, emptyBox);
+    return;
+  }
+
+  footerEl.replaceChildren(divider, header);
+}
+
+function renderPreviewContent(previewContent, note, textarea, actions, onAddSecret = null) {
   if (!previewContent || !note) {
     return;
   }
@@ -937,6 +995,8 @@ function renderPreviewContent(previewContent, note, textarea, actions) {
   const fragment = renderMarkdownToDOM(note.markdown || "", {
     document: doc,
     createIcon,
+    readOnly: Boolean(note.trashed),
+    onAddSecret: !note.trashed && typeof onAddSecret === "function" ? onAddSecret : undefined,
     registerCleanup: (fn) => editorState.previewCleanups.push(fn),
     onToggleCheckbox: (checkboxIndex) => {
       if (note.trashed) return;
@@ -947,7 +1007,7 @@ function renderPreviewContent(previewContent, note, textarea, actions) {
       if (textarea) {
         textarea.value = nextMd;
       }
-      renderPreviewContent(previewContent, note, textarea, actions);
+      renderPreviewContent(previewContent, note, textarea, actions, onAddSecret);
       markNoteEdited(note.id, actions, { immediateSave: true });
     },
     onCopySecret: ({ value, clearAfterMs }) => {
@@ -1008,7 +1068,8 @@ function renderPreviewContent(previewContent, note, textarea, actions) {
           if (textarea) {
             textarea.value = nextMd;
           }
-          renderPreviewContent(previewContent, note, textarea, actions);
+          renderSourceSecretsFooter(editorState.refs?.sourceSecretsFooter, note, onAddSecret);
+          renderPreviewContent(previewContent, note, textarea, actions, onAddSecret);
           markNoteEdited(note.id, actions, { immediateSave: true });
         },
       });
@@ -1112,8 +1173,10 @@ function applyModeToEditorRefs(refs, mode, note, textarea, actions) {
     refs.toolbar.classList.toggle("hidden", mode === "preview" || Boolean(note.trashed));
   }
 
+  renderSourceSecretsFooter(refs.sourceSecretsFooter, note, refs.onAddSecret);
+
   if (mode === "split" || mode === "preview") {
-    renderPreviewContent(refs.previewContent, note, textarea, actions);
+    renderPreviewContent(refs.previewContent, note, textarea, actions, refs.onAddSecret);
   } else {
     runPreviewCleanups();
   }
@@ -1377,16 +1440,34 @@ export function renderEditor(container, actions = {}) {
   });
 
   const previewContent = el("div", { class: "md-preview-content" });
+  const sourceSecretsFooter = el("section", {
+    class: "note-secrets-section editor-source-secrets-footer",
+  });
+
+  let openAppendSecret = null;
 
   const handleMarkdownMutation = (nextMd, { immediateSave = false } = {}) => {
     note.markdown = nextMd;
     note.updatedAt = new Date().toISOString();
+    renderSourceSecretsFooter(sourceSecretsFooter, note, openAppendSecret);
     const activeMode =
       typeof actions?.getEditorMode === "function" ? actions.getEditorMode() : mode;
     if (activeMode === "split" || activeMode === "preview") {
-      renderPreviewContent(previewContent, note, textarea, actions);
+      renderPreviewContent(previewContent, note, textarea, actions, openAppendSecret);
     }
     markNoteEdited(note.id, actions, { immediateSave });
+  };
+
+  openAppendSecret = () => {
+    if (note.trashed) return;
+    openSecretModal({
+      mode: "create",
+      onSave: ({ label, value }) => {
+        const nextMd = appendSecretBlock(note.markdown || "", { label, value });
+        textarea.value = nextMd;
+        handleMarkdownMutation(nextMd, { immediateSave: true });
+      },
+    });
   };
 
   titleInput.addEventListener("input", () => {
@@ -1479,7 +1560,11 @@ export function renderEditor(container, actions = {}) {
     el(
       "div",
       { class: "editor-panes" },
-      el("div", { class: "editor-source-pane" }, el("div", { class: "editor-source-inner" }, textarea)),
+      el(
+        "div",
+        { class: "editor-source-pane" },
+        el("div", { class: "editor-source-inner" }, textarea, sourceSecretsFooter),
+      ),
       el(
         "div",
         { class: "editor-preview-pane" },
@@ -1498,6 +1583,8 @@ export function renderEditor(container, actions = {}) {
     bodyWrap,
     titleInput,
     textarea,
+    sourceSecretsFooter,
+    onAddSecret: openAppendSecret,
     previewContent,
     pinBtn,
     modeButtons,
