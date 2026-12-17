@@ -55,15 +55,17 @@ Open `http://localhost:8000` (or `http://127.0.0.1:8000`).
 
    Review `.env` (keep `COOKIE_SECURE=true` and `TRUST_PROXY=true` when serving behind Caddy or Nginx).
 
-2. Create the host data directory with matching UID/GID ownership (`1000:1000` by default) and start the container:
+2. Check out the release tag you intend to deploy and set `release_tag` to that tag. Create the host data directory with matching UID/GID ownership (`1000:1000` by default), then check the tag against `origin` before building:
 
    ```bash
    mkdir -p data
    sudo chown 1000:1000 data
-   docker compose up -d --build
+   release_tag=v0.2.0
+   APP_VERSION=$(bash scripts/resolve-release-version.sh "$release_tag") &&
+     export APP_VERSION && docker compose up -d --build
    ```
 
-   If your Linux host user has a different UID/GID, pass matching `VAULT_UID` / `VAULT_GID` build arguments so the container `vault` user matches `./data`:
+   If your Linux host user has a different UID/GID, export `APP_VERSION` as above and pass matching `VAULT_UID` / `VAULT_GID` build arguments so the container `vault` user matches `./data`:
 
    ```bash
    docker compose build --build-arg VAULT_UID=$(id -u) --build-arg VAULT_GID=$(id -g)
@@ -76,13 +78,6 @@ Open `http://localhost:8000` (or `http://127.0.0.1:8000`).
    docker compose ps
    curl -fsS http://127.0.0.1:8000/api/health
    ```
-
-To stamp the container with the current Semantic Version git tag (displayed in the UI on every screen and returned by `/api/status` and `/api/health`):
-
-```bash
-git tag -a v0.1.0 -m "Release v0.1.0"
-APP_VERSION=$(git describe --tags --always) docker compose up -d --build
-```
 
 The `docker-compose.yml` binds port `8000` exclusively to `127.0.0.1` so the vault is never exposed over plain HTTP on public interfaces, mounts `./data:/data`, runs as non-root user `vault` (deterministic `1000:1000` by default via `VAULT_UID`/`VAULT_GID`), and applies `read_only: true` with `no-new-privileges:true`.
 
@@ -195,10 +190,13 @@ On the next login with your Master Passphrase (or Recovery Key), the vault will 
 The [Vault CI and image workflow](.github/workflows/vault.yml) runs Python checks and
 smoke-tests the Linux amd64 image on pull requests and pushes to `main`.
 
-To publish, manually run the workflow on `main` in GitHub Actions. It pushes the tested
-image to GHCR with a commit and run tag, attests build provenance and the SPDX SBOM,
-and reports the immutable image reference in the run summary. On first publication,
-set the GHCR package visibility to public if it must support anonymous pulls.
+To publish, push a release tag for the current `main` commit, then manually run the
+workflow on `main` with that exact tag in `release_tag`. The workflow checks the tag
+against the selected commit and confirms that both version endpoints return the tag
+from the built container. It pushes the tested image to GHCR with a commit and run tag,
+attests build provenance and the SPDX SBOM, and reports the release version and immutable
+image reference in the run summary. On first publication, set the GHCR package visibility
+to public if it must support anonymous pulls.
 
 Verify the image before promoting its digest:
 
@@ -208,6 +206,9 @@ gh attestation verify "oci://ghcr.io/teodordanailov/personal-vault@sha256:<diges
   --signer-workflow teodordanailov/personal-vault/.github/workflows/vault.yml \
   --source-ref refs/heads/main
 ```
+
+After deploying the digest, check that `/api/health`, `/api/status`, and the vault UI
+all show the release tag from the workflow summary.
 
 ## License
 
