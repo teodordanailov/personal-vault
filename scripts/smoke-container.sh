@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-image="${1:?Usage: bash scripts/smoke-container.sh IMAGE}"
+image="${1:?Usage: bash scripts/smoke-container.sh IMAGE EXPECTED_VERSION}"
+expected_version="${2:?Supply the expected application version}"
 volume="$(docker volume create)"
 container=""
 cleanup() {
@@ -23,10 +24,24 @@ if ! health="$(curl --fail --silent --show-error --retry 20 --retry-delay 1 \
   docker logs "$container" >&2
   exit 1
 fi
-python3 -c 'import json, sys; assert json.load(sys.stdin)["ok"] is True' <<< "$health"
+python3 -c '
+import json, sys
+health = json.load(sys.stdin)
+assert health["ok"] is True
+version = health.get("version")
+if version != sys.argv[1]:
+    sys.exit(f"/api/health version: expected {sys.argv[1]!r}, got {version!r}")
+' "$expected_version" <<< "$health"
 
 curl --fail --silent --show-error --max-time 5 "http://$address/api/status" |
-  python3 -c 'import json, sys; status = json.load(sys.stdin); assert status["setupCompleted"] is False and status["authenticated"] is False'
+  python3 -c '
+import json, sys
+status = json.load(sys.stdin)
+assert status["setupCompleted"] is False and status["authenticated"] is False
+version = status.get("version")
+if version != sys.argv[1]:
+    sys.exit(f"/api/status version: expected {sys.argv[1]!r}, got {version!r}")
+' "$expected_version"
 
 curl --fail --silent --show-error --max-time 5 "http://$address/" >/dev/null
 

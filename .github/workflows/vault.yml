@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Git release tag pointing at this main commit (for example v0.2.0)
+        required: true
+        type: string
 
 permissions: {}
 
@@ -21,6 +26,7 @@ jobs:
       contents: read
     outputs:
       image_artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout the event commit (Git SHA-256)
         run: |
@@ -28,6 +34,22 @@ jobs:
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git checkout --detach "$GITHUB_SHA"
+
+      - name: Resolve the image version
+        id: version
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REPOSITORY" == teodordanailov/personal-vault ]]; then
+            if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+              echo "Release publishing requires main. This run selected $GITHUB_REF." >&2
+              exit 1
+            fi
+            version="$(bash scripts/resolve-release-version.sh "$RELEASE_TAG")"
+          else
+            version="v0.0.0-sha-${GITHUB_SHA:0:12}"
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -51,14 +73,19 @@ jobs:
         run: pytest -q
 
       - name: Build the Linux amd64 image
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
         run: |
           docker build --platform linux/amd64 --provenance=false --tag "$CI_IMAGE" \
-            --build-arg "APP_VERSION=v0.0.0-sha-${GITHUB_SHA:0:12}" \
+            --build-arg "APP_VERSION=$APP_VERSION" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$APP_VERSION" .
 
       - name: Smoke-test the image
-        run: bash scripts/smoke-container.sh "$CI_IMAGE"
+        env:
+          EXPECTED_VERSION: ${{ steps.version.outputs.version }}
+        run: bash scripts/smoke-container.sh "$CI_IMAGE" "$EXPECTED_VERSION"
 
       - name: Save the tested image
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'teodordanailov/personal-vault'
@@ -93,12 +120,19 @@ jobs:
           path: ${{ runner.temp }}
 
       - name: Load and confirm the tested image
+        env:
+          EXPECTED_VERSION: ${{ needs.verify.outputs.version }}
         run: |
           docker image load --input "$RUNNER_TEMP/personal-vault.tar"
           revision="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$CI_IMAGE")"
+          version="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$CI_IMAGE")"
           platform="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$CI_IMAGE")"
           test "$revision" = "$GITHUB_SHA"
           test "$platform" = linux/amd64
+          if [[ -z "$EXPECTED_VERSION" || "$version" != "$EXPECTED_VERSION" ]]; then
+            printf 'Expected image version %q but got %q.\n' "$EXPECTED_VERSION" "$version" >&2
+            exit 1
+          fi
 
       - name: Generate the image SBOM
         uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
@@ -152,4 +186,5 @@ jobs:
       - name: Record the image reference
         env:
           IMAGE_REF: ${{ steps.image.outputs.immutable_ref }}
-        run: printf 'Tested image for promotion by digest\n\n%s\n' "$IMAGE_REF" >> "$GITHUB_STEP_SUMMARY"
+          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+        run: printf 'Tested image for release %s\n\n%s\n' "$RELEASE_VERSION" "$IMAGE_REF" >> "$GITHUB_STEP_SUMMARY"
