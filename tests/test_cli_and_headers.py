@@ -139,3 +139,28 @@ def test_cli_module_entrypoint_executes_subcommands(setup_client, tmp_path):
         check=False,
     )
     assert res_reset.returncode == 0, res_reset.stderr
+
+
+def test_static_and_index_cache_control_headers(client):
+    index = client.get("/")
+    assert index.status_code == 200
+    assert index.headers.get("cache-control") == "no-cache"
+
+    for path in (
+        "/static/js/main.js",
+        "/static/js/ui/editor.js",
+        "/static/css/editor.css",
+    ):
+        resp = client.get(path)
+        assert resp.status_code == 200, f"Unexpected status for {path}"
+        assert resp.headers.get("cache-control") == "no-cache", f"Missing no-cache on {path}"
+        etag = resp.headers.get("etag")
+        assert etag, f"Expected ETag header for revalidation on {path}"
+
+        revalidated = client.get(path, headers={"If-None-Match": etag})
+        assert revalidated.status_code == 304, f"Expected 304 on ETag revalidation for {path}"
+        assert revalidated.headers.get("cache-control") == "no-cache"
+
+    health = client.get("/api/health")
+    assert health.status_code == 200
+    assert health.headers.get("cache-control") == "no-store"
