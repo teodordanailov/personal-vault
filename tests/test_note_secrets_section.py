@@ -532,3 +532,44 @@ assert.equal(trashedPreview.byClass("secret-btn-reveal").length, 2);
 cleanupEditor();
 """
     _run_node_module(script)
+
+
+def test_append_secret_closes_trailing_unclosed_code_fences():
+    script = """
+import assert from "node:assert/strict";
+import {
+  appendSecretBlock,
+  countNoteSecrets,
+  exportNoteMarkdown,
+  parseSecretBlocks,
+  stripSecretsForSearchAndPreview,
+} from "./static/js/markdown.js";
+
+for (const sample of [
+  "```sh\\ncurl -I https://example.internal",
+  "````md\\n```nested\\nstill open\\n",
+  "~~~yaml\\nenv: staging\\r\\n",
+]) {
+  const updated = appendSecretBlock(sample, {
+    label: "Prod Token",
+    value: "super_secret_val_42",
+  });
+  assert.equal(countNoteSecrets(updated), 1, `Expected 1 secret for sample: ${sample}`);
+  const blocks = parseSecretBlocks(updated);
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0].label, "Prod Token");
+  assert.equal(blocks[0].value, "super_secret_val_42");
+
+  const stripped = stripSecretsForSearchAndPreview(updated);
+  assert.equal(stripped.hasSecrets, true);
+  assert.ok(!stripped.searchableText.includes("super_secret_val_42"));
+  assert.ok(!stripped.previewText.includes("super_secret_val_42"));
+
+  const exported = exportNoteMarkdown(
+    { title: "Runbook", markdown: updated },
+    { includeSecrets: false }
+  );
+  assert.ok(!exported.includes("super_secret_val_42"));
+}
+"""
+    _run_node_module(script)

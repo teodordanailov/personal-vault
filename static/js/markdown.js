@@ -200,6 +200,8 @@ function parseBlockLines(entries, state, { allowFences = false } = {}) {
           type: "code",
           lang: fence.lang,
           code: codeLines.join("\n"),
+          fence: fence.char.repeat(fence.len),
+          unclosed: closeIdx >= entries.length,
           startLine: lineIndex,
           endLine: endLineIndex,
         });
@@ -422,6 +424,12 @@ export function appendSecretBlock(markdown, { label = "", value = "" } = {}) {
   const lastBlock = blocks.length > 0 ? blocks[blocks.length - 1] : null;
   if (lastBlock && lastBlock.type === "unclosed-secret") {
     const closedSrc = /\r?\n$/.test(src) ? `${src}:::` : `${src}${eol}:::`;
+    return `${closedSrc}${eol}${eol}${serialized}`;
+  }
+  if (lastBlock && lastBlock.type === "code" && lastBlock.unclosed) {
+    const closedSrc = /\r?\n$/.test(src)
+      ? `${src}${lastBlock.fence}`
+      : `${src}${eol}${lastBlock.fence}`;
     return `${closedSrc}${eol}${eol}${serialized}`;
   }
   const trimmed = src.replace(/\s+$/, "");
